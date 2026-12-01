@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/curved_toggle_button.dart';
@@ -71,6 +72,9 @@ class InsightState extends State<Insight> {
       body: Container(
         decoration: AppTheme.getBackgroundDecoration(themeMode),
         child: ListView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
           children: [
             Row(
@@ -127,40 +131,51 @@ class InsightState extends State<Insight> {
               ],
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _MetricCard(
-                    label: 'Outflow',
-                    value: inr.format(summary.totalOutflow),
-                    sub: '${summary.outflowCount} debits',
-                    accent: AppColors.danger,
+            AnimatedEntrance(
+              delay: const Duration(milliseconds: 100),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _MetricCard(
+                      label: 'Outflow',
+                      numericValue: summary.totalOutflow,
+                      isPercent: false,
+                      inr: inr,
+                      sub: '${summary.outflowCount} debits',
+                      accent: AppColors.danger,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _MetricCard(
-                    label: 'Inflow',
-                    value: inr.format(summary.totalInflow),
-                    sub: '${summary.inflowCount} credits',
-                    accent: AppColors.secondaryGreen,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MetricCard(
+                      label: 'Inflow',
+                      numericValue: summary.totalInflow,
+                      isPercent: false,
+                      inr: inr,
+                      sub: '${summary.inflowCount} credits',
+                      accent: AppColors.secondaryGreen,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _MetricCard(
-                    label: 'Savings',
-                    value: '${summary.savingsRatePercent.toStringAsFixed(0)}%',
-                    sub: inr.format(summary.netCashflow),
-                    accent: summary.netCashflow >= 0
-                        ? AppColors.secondaryGreen
-                        : AppColors.danger,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MetricCard(
+                      label: 'Savings',
+                      numericValue: summary.savingsRatePercent,
+                      isPercent: true,
+                      inr: inr,
+                      sub: inr.format(summary.netCashflow),
+                      accent: summary.netCashflow >= 0
+                          ? AppColors.secondaryGreen
+                          : AppColors.danger,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 16),
-            Container(
+            AnimatedEntrance(
+              delay: const Duration(milliseconds: 220),
+              child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: custom?.cardBackgroundColor,
@@ -192,8 +207,11 @@ class InsightState extends State<Insight> {
                 ],
               ),
             ),
+            ),
             const SizedBox(height: 16),
-            Container(
+            AnimatedEntrance(
+              delay: const Duration(milliseconds: 340),
+              child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: custom?.cardBackgroundColor,
@@ -218,50 +236,73 @@ class InsightState extends State<Insight> {
                       ),
                     )
                   else
-                    ...summary.categoryBreakdown.map((cat) {
+                    ...summary.categoryBreakdown.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final cat = entry.value;
                       final visual = AppIcons.categoryVisual(cat.categoryName);
+                      final targetFraction =
+                          (cat.percentage / 100).clamp(0.0, 1.0);
+                      final durationMs = 1100 + (idx.clamp(0, 6) * 140);
+
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Column(
-                          children: [
-                            Row(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey(
+                            'prog_${cat.categoryName}_${_periodIndex}_${_selectedBankFilter}_${cat.amount}',
+                          ),
+                          duration: Duration(milliseconds: durationMs),
+                          curve: Curves.easeOutCubic,
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          builder: (context, t, _) {
+                            final animatedPct = (cat.percentage * t);
+                            final animatedAmt = (cat.amount * t);
+
+                            return Column(
                               children: [
-                                CategoryIconBadge(
-                                  categoryName: cat.categoryName,
-                                  size: 32,
+                                Row(
+                                  children: [
+                                    CategoryIconBadge(
+                                      categoryName: cat.categoryName,
+                                      size: 32,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        cat.categoryName,
+                                        style: theme.textTheme.bodyLarge
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${inr.format(animatedAmt)} (${animatedPct.toStringAsFixed(0)}%)',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    cat.categoryName,
-                                    style: theme.textTheme.bodyLarge
-                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: LinearProgressIndicator(
+                                    value: targetFraction * t,
+                                    minHeight: 7,
+                                    backgroundColor:
+                                        visual.color.withValues(alpha: 0.12),
+                                    valueColor:
+                                        AlwaysStoppedAnimation(visual.color),
                                   ),
                                 ),
-                                Text(
-                                  '${inr.format(cat.amount)} (${cat.percentage.toStringAsFixed(0)}%)',
-                                  style: theme.textTheme.bodyMedium
-                                      ?.copyWith(fontWeight: FontWeight.w600),
-                                ),
                               ],
-                            ),
-                            const SizedBox(height: 6),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: LinearProgressIndicator(
-                                value: (cat.percentage / 100).clamp(0.0, 1.0),
-                                minHeight: 6,
-                                backgroundColor:
-                                    visual.color.withValues(alpha: 0.12),
-                                valueColor: AlwaysStoppedAnimation(visual.color),
-                              ),
-                            ),
-                          ],
+                            );
+                          },
                         ),
                       );
                     }),
                 ],
               ),
+            ),
             ),
           ],
         ),
@@ -272,13 +313,17 @@ class InsightState extends State<Insight> {
 
 class _MetricCard extends StatelessWidget {
   final String label;
-  final String value;
+  final double numericValue;
+  final bool isPercent;
+  final NumberFormat inr;
   final String sub;
   final Color accent;
 
   const _MetricCard({
     required this.label,
-    required this.value,
+    required this.numericValue,
+    required this.isPercent,
+    required this.inr,
     required this.sub,
     required this.accent,
   });
@@ -303,12 +348,22 @@ class _MetricCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: accent,
-                fontWeight: FontWeight.w700,
-              ),
+            child: TweenAnimationBuilder<double>(
+              duration: const Duration(milliseconds: 1100),
+              curve: Curves.easeOutCubic,
+              tween: Tween<double>(begin: 0.0, end: numericValue),
+              builder: (context, val, _) {
+                final text = isPercent
+                    ? '${val.toStringAsFixed(0)}%'
+                    : inr.format(val);
+                return Text(
+                  text,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                );
+              },
             ),
           ),
           const SizedBox(height: 2),

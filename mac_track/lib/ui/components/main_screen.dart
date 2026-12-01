@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:mac_track/services/home_widget_service.dart';
 import 'package:mac_track/ui/accounts_page.dart';
+import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/floating_bottom_nav.dart';
 import 'package:mac_track/ui/components/full_screen_modal.dart';
 import 'package:mac_track/ui/homepage.dart';
@@ -24,11 +26,41 @@ class _MainScreenState extends State<MainScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    HomeWidgetService.setActionHandler(_handleWidgetAction);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final initial = await HomeWidgetService.getInitialWidgetAction();
+      if (initial != null && initial.isNotEmpty && mounted) {
+        _handleWidgetAction(initial);
+      }
+    });
+  }
+
+  void _handleWidgetAction(String action) {
+    if (!mounted) return;
+    switch (action) {
+      case 'add_expense':
+        openFullScreenModal(context, null, null);
+        break;
+      case 'open_insights':
+        setState(() => _index = 1);
+        break;
+      case 'open_reports':
+        setState(() => _index = 2);
+        break;
+      case 'open_home':
+        setState(() => _index = 0);
+        break;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(
-        index: _index,
+      body: AnimatedTabStack(
+        currentIndex: _index,
         children: _pages,
       ),
       bottomNavigationBar: FloatingBottomNav(

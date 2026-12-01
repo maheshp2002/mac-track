@@ -3,25 +3,18 @@ import 'package:mac_track/ui/theme.dart';
 
 /// CommonDialog
 /// ----------------------------
-/// A reusable dialog shell that provides:
-/// - Title with optional close button
-/// - Scroll-safe content area
-/// - Optional footer actions (Cancel / Primary)
-/// - Consistent sizing and theming
+/// A reusable dialog shell with smooth scale + fade entrance animation.
 class CommonDialog extends StatelessWidget {
   final String title;
   final Widget body;
 
-  /// Dialog size control
   final double? height;
   final double? width;
 
-  /// Footer actions
   final String? primaryActionText;
   final VoidCallback? onPrimaryAction;
   final String? cancelText;
 
-  /// UI behavior
   final bool showCloseButton;
   final bool barrierDismissible;
 
@@ -42,53 +35,63 @@ class CommonDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return AlertDialog(
-      backgroundColor: theme.dialogTheme.backgroundColor,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-
-      /// Title row with optional close button
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: theme.textTheme.displayMedium,
-            ),
+    return TweenAnimationBuilder<double>(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      tween: Tween(begin: 0.0, end: 1.0),
+      builder: (context, t, child) {
+        return Opacity(
+          opacity: t,
+          child: Transform.scale(
+            scale: 0.94 + (0.06 * t),
+            child: child,
           ),
-          if (showCloseButton)
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: 'Close',
+        );
+      },
+      child: AlertDialog(
+        backgroundColor: theme.dialogTheme.backgroundColor,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: theme.textTheme.displayMedium,
+              ),
+            ),
+            if (showCloseButton)
+              IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+          ],
+        ),
+        content: SizedBox(
+          height: height,
+          width: width ?? double.maxFinite,
+          child: body,
+        ),
+        actions: [
+          if (cancelText != null)
+            TextButton(
               onPressed: () => Navigator.of(context).pop(),
+              child: Text(cancelText!, style: theme.textTheme.bodyLarge),
+            ),
+          if (primaryActionText != null && onPrimaryAction != null)
+            TextButton(
+              onPressed: onPrimaryAction,
+              child: Text(
+                primaryActionText!,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: AppColors.primaryGreen,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
         ],
       ),
-
-      /// Main content
-      content: SizedBox(
-        height: height,
-        width: width ?? double.maxFinite,
-        child: body,
-      ),
-
-      /// Footer actions
-      actions: [
-        if (cancelText != null)
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(cancelText!, style: theme.textTheme.bodyLarge),
-          ),
-        if (primaryActionText != null && onPrimaryAction != null)
-          TextButton(
-            onPressed: onPrimaryAction,
-            child: Text(
-              primaryActionText!,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: AppColors.primaryGreen,
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

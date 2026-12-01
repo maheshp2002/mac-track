@@ -1071,8 +1071,8 @@ Future<String> openFullScreenModal(
           child: child,
         );
       },
-      transitionDuration: const Duration(milliseconds: 280),
-      reverseTransitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: const Duration(milliseconds: 520),
+      reverseTransitionDuration: const Duration(milliseconds: 420),
     ),
   );
 

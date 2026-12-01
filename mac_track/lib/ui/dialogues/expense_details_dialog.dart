@@ -275,7 +275,8 @@ Sent via MacTrack
         child: GestureDetector(
           onTap: () => setState(() => _isFlipped = !_isFlipped),
           child: TweenAnimationBuilder<double>(
-            duration: const Duration(milliseconds: 420),
+            duration: const Duration(milliseconds: 650),
+            curve: Curves.easeInOutCubic,
             tween: Tween<double>(begin: 0, end: _isFlipped ? 1 : 0),
             builder: (context, value, child) {
               final angle = value * 3.1416;

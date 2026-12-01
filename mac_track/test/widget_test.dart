@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/floating_bottom_nav.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 
 void main() {
   testWidgets('FloatingBottomNav renders all 4 tabs and Add action',
@@ -49,5 +50,44 @@ void main() {
     );
 
     expect(find.byIcon(Icons.account_balance_rounded), findsOneWidget);
+  });
+
+  testWidgets('CalendarRangePickerDialog selects start and end by tapping dates',
+      (WidgetTester tester) async {
+    DateTimeRange? pickedRange;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                pickedRange = await showDialog<DateTimeRange>(
+                  context: context,
+                  builder: (_) => const CalendarRangePickerDialog(),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('5').first);
+    await tester.pump();
+    await tester.tap(find.text('15').first);
+    await tester.pump();
+
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+
+    expect(pickedRange, isNotNull);
+    expect(pickedRange!.start.day, 5);
+    expect(pickedRange!.end.day, 15);
   });
 }

@@ -123,8 +123,8 @@ class _NavTabItem extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 6),
           decoration: BoxDecoration(
             color: isSelected
@@ -135,10 +135,15 @@ class _NavTabItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                isSelected ? activeIcon : icon,
-                size: 22,
-                color: isSelected ? activeColor : muted,
+              AnimatedScale(
+                scale: isSelected ? 1.12 : 1.0,
+                duration: const Duration(milliseconds: 380),
+                curve: Curves.easeOutCubic,
+                child: Icon(
+                  isSelected ? activeIcon : icon,
+                  size: 22,
+                  color: isSelected ? activeColor : muted,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
@@ -159,28 +164,43 @@ class _NavTabItem extends StatelessWidget {
   }
 }
 
-class _CenterAddButton extends StatelessWidget {
+class _CenterAddButton extends StatefulWidget {
   final VoidCallback onTap;
 
   const _CenterAddButton({required this.onTap});
 
   @override
+  State<_CenterAddButton> createState() => _CenterAddButtonState();
+}
+
+class _CenterAddButtonState extends State<_CenterAddButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.secondaryGreen,
-      borderRadius: BorderRadius.circular(16),
-      elevation: 3,
-      shadowColor: AppColors.secondaryGreen.withValues(alpha: 0.45),
-      child: InkWell(
-        onTap: onTap,
+    return AnimatedScale(
+      scale: _pressed ? 0.90 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: Material(
+        color: AppColors.secondaryGreen,
         borderRadius: BorderRadius.circular(16),
-        child: const SizedBox(
-          width: 48,
-          height: 48,
-          child: Icon(
-            Icons.add_rounded,
-            color: Colors.white,
-            size: 28,
+        elevation: 3,
+        shadowColor: AppColors.secondaryGreen.withValues(alpha: 0.45),
+        child: InkWell(
+          onTap: widget.onTap,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          borderRadius: BorderRadius.circular(16),
+          child: const SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(
+              Icons.add_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
           ),
         ),
       ),

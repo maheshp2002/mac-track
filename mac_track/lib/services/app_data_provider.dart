@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/models/salary_schedule.dart';
 import 'package:mac_track/services/firebase_service.dart';
+import 'package:mac_track/services/home_widget_service.dart';
 
 /// Built-in Indian bank catalog used alongside/fallback for Firestore masters/banks.
 const Map<String, Map<String, dynamic>> kDefaultMasterBanks = {
@@ -42,7 +44,7 @@ const List<String> kDefaultCategories = [
   'Other',
 ];
 
-class AppDataProvider extends ChangeNotifier {
+class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   final FirebaseService _firebaseService = FirebaseService();
 
   StreamSubscription<User?>? _authSub;
@@ -50,24 +52,32 @@ class AppDataProvider extends ChangeNotifier {
   StreamSubscription<Map<String, dynamic>>? _expenseTypesSub;
   StreamSubscription<Map<String, dynamic>>? _userBanksSub;
   StreamSubscription<Map<String, dynamic>>? _expensesSub;
+  StreamSubscription<Map<String, dynamic>>? _salariesSub;
+  Timer? _salarySchedulerTimer;
 
   String _userEmail = '';
   bool _isLoadingExpenses = false;
   bool _isLoadingBanks = false;
+  bool _expensesLoadedOnce = false;
+  bool _salariesLoadedOnce = false;
+  bool _isProcessingAutoSalary = false;
   String? _errorMessage;
 
   Map<String, dynamic> _masterBanks = {};
   Map<String, dynamic> _rawExpenseTypes = {};
   Map<String, dynamic> _rawUserBanks = {};
   Map<String, dynamic> _rawExpenses = {};
+  Map<String, dynamic> _rawSalaries = {};
 
   List<UserBankItem> _userBanks = [];
   List<ExpenseItem> _expenses = [];
+  List<SalarySchedule> _salaries = [];
   Map<String, String> _categoryNameToId = {};
   Map<String, String> _categoryIdToName = {};
   String? _selectedBankId;
 
   AppDataProvider() {
+    WidgetsBinding.instance.addObserver(this);
     _init();
   }
 
@@ -78,7 +88,15 @@ class AppDataProvider extends ChangeNotifier {
 
   List<UserBankItem> get userBanks => _userBanks;
   List<ExpenseItem> get expenses => _expenses;
+  List<SalarySchedule> get salaries => _salaries;
   String? get selectedBankId => _selectedBankId;
+
+  SalarySchedule? get activeSalary {
+    for (final s in _salaries) {
+      if (s.isActive) return s;
+    }
+    return null;
+  }
 
   Map<String, Map<String, dynamic>> get availableMasterBanks {
     final merged = <String, Map<String, dynamic>>{};
@@ -95,6 +113,11 @@ class AppDataProvider extends ChangeNotifier {
   Map<String, String> get categoryNameToId => _categoryNameToId;
   Map<String, String> get categoryIdToName => _categoryIdToName;
   List<String> get categoryNames => _categoryNameToId.keys.toList();
+
+  String get resolvedSalaryCategoryId =>
+      _categoryNameToId[AppConstants.salaryCategory] ??
+      _categoryNameToId[AppConstants.salaryCategory.toLowerCase()] ??
+      AppConstants.salaryCategory.toLowerCase();
 
   Set<String> get existingImportFingerprints =>
       _expenses.map((e) => e.importFingerprint).toSet();
@@ -128,7 +151,24 @@ class AppDataProvider extends ChangeNotifier {
   void selectBank(String? bankId) {
     if (_selectedBankId == bankId) return;
     _selectedBankId = bankId;
+    _syncHomeWidgets();
     notifyListeners();
+  }
+
+  void _syncHomeWidgets() {
+    HomeWidgetService.syncWidgets(
+      expenses: _expenses,
+      userBanks: _userBanks,
+      selectedBankId: _selectedBankId,
+      activeSalary: activeSalary,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      checkAndProcessDueSalary();
+    }
   }
 
   void _init() {
@@ -139,9 +179,7 @@ class AppDataProvider extends ChangeNotifier {
         _masterBanks = data;
         _rebuildUserBanks();
       },
-      onError: (_) {
-        // Fallback banks remain active
-      },
+      onError: (_) {},
     );
 
     _expenseTypesSub = _firebaseService.streamExpenseTypes().listen(
@@ -150,9 +188,7 @@ class AppDataProvider extends ChangeNotifier {
         _rebuildCategories();
         _rebuildExpenses();
       },
-      onError: (_) {
-        // Fallback categories remain active
-      },
+      onError: (_) {},
     );
 
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
@@ -188,7 +224,6 @@ class AppDataProvider extends ChangeNotifier {
       }
     });
 
-    // Ensure every built-in dictionary category resolves cleanly
     for (final cat in kDefaultCategories) {
       if (!nameToId.containsKey(cat)) {
         final matchingEntry = nameToId.entries.where(
@@ -209,13 +244,20 @@ class AppDataProvider extends ChangeNotifier {
   void _bindUserStreams(String email) {
     _userBanksSub?.cancel();
     _expensesSub?.cancel();
+    _salariesSub?.cancel();
+    _salarySchedulerTimer?.cancel();
+
     _userEmail = email;
     _rawUserBanks = {};
     _rawExpenses = {};
+    _rawSalaries = {};
     _userBanks = [];
     _expenses = [];
+    _salaries = [];
     _selectedBankId = null;
     _errorMessage = null;
+    _expensesLoadedOnce = false;
+    _salariesLoadedOnce = false;
 
     if (email.isEmpty) {
       _isLoadingBanks = false;
@@ -236,7 +278,7 @@ class AppDataProvider extends ChangeNotifier {
         _isLoadingBanks = false;
         _rebuildUserBanks();
       },
-      onError: (e) {
+      onError: (_) {
         _isLoadingBanks = false;
         _errorMessage = 'Failed to load bank accounts';
         notifyListeners();
@@ -249,14 +291,28 @@ class AppDataProvider extends ChangeNotifier {
       (data) {
         _rawExpenses = data;
         _isLoadingExpenses = false;
+        _expensesLoadedOnce = true;
         _errorMessage = null;
         _rebuildExpenses();
+        checkAndProcessDueSalary();
       },
-      onError: (e) {
+      onError: (_) {
         _isLoadingExpenses = false;
         _errorMessage = 'Failed to load transactions';
         notifyListeners();
       },
+    );
+
+    _salariesSub = _firebaseService
+        .streamGetAllData(email, FirebaseConstants.salariesCollection)
+        .listen(
+      (data) {
+        _rawSalaries = data;
+        _salariesLoadedOnce = true;
+        _rebuildSalaries();
+        checkAndProcessDueSalary();
+      },
+      onError: (_) {},
     );
   }
 
@@ -294,7 +350,6 @@ class AppDataProvider extends ChangeNotifier {
       if (isPrimary) primaryId = bankId;
     }
 
-    // Sort primary bank first, then alphabetically
     resolved.sort((a, b) {
       if (a.isPrimary != b.isPrimary) return a.isPrimary ? -1 : 1;
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
@@ -308,6 +363,7 @@ class AppDataProvider extends ChangeNotifier {
           primaryId ?? (resolved.isNotEmpty ? resolved.first.bankId : null);
     }
 
+    _syncHomeWidgets();
     notifyListeners();
   }
 
@@ -331,7 +387,161 @@ class AppDataProvider extends ChangeNotifier {
 
     items.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     _expenses = items;
+    _syncHomeWidgets();
     notifyListeners();
+  }
+
+  void _rebuildSalaries() {
+    final list = <SalarySchedule>[];
+    _rawSalaries.forEach((docId, value) {
+      if (value is Map<String, dynamic>) {
+        list.add(SalarySchedule.fromMap(docId, value));
+      }
+    });
+    list.sort((a, b) {
+      if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    });
+    _salaries = list;
+    _armSalaryTimer();
+    _syncHomeWidgets();
+    notifyListeners();
+  }
+
+  void _armSalaryTimer() {
+    _salarySchedulerTimer?.cancel();
+    final active = activeSalary;
+    if (active == null) return;
+
+    final now = DateTime.now();
+    final next = active.nextOccurrence(now);
+    final diff = next.difference(now);
+
+    // Schedule an in-app timer if the next salary credit occurs within 24 hours
+    if (diff.inSeconds > 0 && diff.inHours <= 24) {
+      _salarySchedulerTimer = Timer(
+        diff + const Duration(seconds: 2),
+        checkAndProcessDueSalary,
+      );
+    }
+  }
+
+  Future<void> checkAndProcessDueSalary() async {
+    if (_userEmail.isEmpty ||
+        !_expensesLoadedOnce ||
+        !_salariesLoadedOnce ||
+        _isProcessingAutoSalary) {
+      return;
+    }
+
+    final active = activeSalary;
+    if (active == null) return;
+
+    final now = DateTime.now();
+    if (!active.isDueAt(now)) {
+      _armSalaryTimer();
+      return;
+    }
+
+    final monthKey = SalarySchedule.monthKey(now);
+    final docId = active.autoExpenseDocId(now);
+    final alreadyInExpenses = _expenses.any((e) => e.id == docId);
+    if (alreadyInExpenses) {
+      // Ensure salary schedule records lastCreditedMonth
+      if (active.lastCreditedMonth != monthKey) {
+        await _firebaseService.updateDocumentFieldString(
+          _userEmail,
+          FirebaseConstants.salariesCollection,
+          active.id,
+          'lastCreditedMonth',
+          monthKey,
+        );
+      }
+      return;
+    }
+
+    _isProcessingAutoSalary = true;
+    try {
+      final scheduledTime = active.scheduledDateForMonth(now.year, now.month);
+      await _firebaseService.creditSalaryDepositAtomic(
+        userEmail: _userEmail,
+        schedule: active,
+        salaryCategoryId: resolvedSalaryCategoryId,
+        creditTimestamp: scheduledTime,
+        monthKey: monthKey,
+      );
+    } catch (_) {
+      // Non-fatal; will retry on next stream/resume tick
+    } finally {
+      _isProcessingAutoSalary = false;
+    }
+  }
+
+  Future<void> saveSalarySchedule(
+    SalarySchedule schedule, {
+    bool creditImmediatelyIfDue = false,
+  }) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    final now = DateTime.now();
+
+    // If user chose NOT to credit retroactively for this month when adding/editing
+    // a past day in the current month, mark lastCreditedMonth = currentMonth so
+    // it starts fresh next month; otherwise checkAndProcessDueSalary credits it!
+    SalarySchedule toSave = schedule;
+    if (schedule.isActive &&
+        !creditImmediatelyIfDue &&
+        schedule.isDueAt(now)) {
+      toSave = schedule.copyWith(
+        lastCreditedMonth: SalarySchedule.monthKey(now),
+      );
+    }
+
+    await _firebaseService.saveSalaryScheduleAtomic(
+      userEmail: _userEmail,
+      schedule: toSave,
+      otherSalaryIds: _salaries.map((s) => s.id).toList(),
+    );
+
+    if (toSave.isActive && creditImmediatelyIfDue) {
+      await _creditSalaryNow(toSave);
+    }
+  }
+
+  Future<void> _creditSalaryNow(SalarySchedule schedule) async {
+    final now = DateTime.now();
+    final monthKey = SalarySchedule.monthKey(now);
+    final scheduledTime = schedule.scheduledDateForMonth(now.year, now.month);
+    await _firebaseService.creditSalaryDepositAtomic(
+      userEmail: _userEmail,
+      schedule: schedule,
+      salaryCategoryId: resolvedSalaryCategoryId,
+      creditTimestamp: scheduledTime.isAfter(now) ? now : scheduledTime,
+      monthKey: monthKey,
+    );
+  }
+
+  Future<void> creditSalaryManuallyNow(SalarySchedule schedule) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _creditSalaryNow(schedule);
+  }
+
+  Future<void> setSalaryActive(String salaryId, bool isActive) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.setSalaryActiveAtomic(
+      userEmail: _userEmail,
+      targetSalaryId: salaryId,
+      isActive: isActive,
+      allSalaryIds: _salaries.map((s) => s.id).toList(),
+    );
+  }
+
+  Future<void> deleteSalarySchedule(String salaryId) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.deleteExpenseData(
+      _userEmail,
+      salaryId,
+      FirebaseConstants.salariesCollection,
+    );
   }
 
   Future<void> addOrUpdateExpense({
@@ -398,12 +608,14 @@ class AppDataProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _salarySchedulerTimer?.cancel();
     _authSub?.cancel();
     _masterBanksSub?.cancel();
     _expenseTypesSub?.cancel();
     _userBanksSub?.cancel();
     _expensesSub?.cancel();
+    _salariesSub?.cancel();
     super.dispose();
   }
 }
-

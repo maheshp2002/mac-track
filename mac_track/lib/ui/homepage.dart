@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_feather_icons/flutter_feather_icons.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/curved_toggle_button.dart';
@@ -18,6 +18,7 @@ import 'package:mac_track/ui/dialogues/add_bank.dart';
 import 'package:mac_track/ui/dialogues/expense_details_dialog.dart';
 import 'package:mac_track/ui/dialogues/manage_salary_dialog.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
 import 'package:mac_track/ui/widgets/filter_container.dart';
 import 'package:provider/provider.dart';
@@ -215,11 +216,13 @@ class HomePageState extends State<HomePage> {
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () async {
-                              final range = await showDateRangePicker(
+                              final range = await showDialog<DateTimeRange>(
                                 context: context,
-                                firstDate: DateTime(2018),
-                                lastDate: DateTime.now(),
-                                initialDateRange: tempRange,
+                                builder: (_) => CalendarRangePickerDialog(
+                                  initialRange: tempRange,
+                                  firstDate: DateTime(2018),
+                                  lastDate: DateTime.now(),
+                                ),
                               );
                               if (range != null) {
                                 setDialogState(() => tempRange = range);
@@ -391,50 +394,109 @@ class HomePageState extends State<HomePage> {
 
     return GestureDetector(
       onTap: () => setState(() => _isFlipped = !_isFlipped),
-      child: TweenAnimationBuilder<double>(
-        duration: const Duration(milliseconds: 380),
-        tween: Tween<double>(begin: 0, end: _isFlipped ? 1 : 0),
-        builder: (context, value, _) {
-          final angle = value * 3.1416;
-          final isBack = angle > 1.5708;
-
-          return Transform(
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
-              ..rotateY(angle),
-            alignment: Alignment.center,
-            child: Container(
-              width: double.infinity,
-              height: 164,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(
-                  colors: _currentToggleIndex == 0
-                      ? const [Color(0xFF0F172A), Color(0xFF1E293B)]
-                      : const [Color(0xFF064E3B), Color(0xFF047857)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.16),
-                    blurRadius: 16,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 580),
+        switchInCurve: Curves.easeInOutCubic,
+        switchOutCurve: Curves.easeInOutCubic,
+        transitionBuilder: (child, animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.06),
+                end: Offset.zero,
+              ).animate(animation),
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.94, end: 1.0).animate(animation),
+                child: child,
               ),
-              child: isBack
-                  ? Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.rotationY(3.1416),
-                      child: Column(
+            ),
+          );
+        },
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey('card_${_currentToggleIndex}_${selectedBank?.bankId ?? 'none'}'),
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeInOutCubic,
+          tween: Tween<double>(begin: 0, end: _isFlipped ? 1 : 0),
+          builder: (context, value, _) {
+            final angle = value * 3.1416;
+            final isBack = angle > 1.5708;
+
+            return Transform(
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.001)
+                ..rotateY(angle),
+              alignment: Alignment.center,
+              child: Container(
+                width: double.infinity,
+                height: 164,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  gradient: LinearGradient(
+                    colors: _currentToggleIndex == 0
+                        ? const [Color(0xFF0F172A), Color(0xFF1E293B)]
+                        : const [Color(0xFF064E3B), Color(0xFF047857)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.16),
+                      blurRadius: 16,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: isBack
+                    ? Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.rotationY(3.1416),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            buildHeader(),
+                            const Spacer(),
+                            Text(
+                              backLabel,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  backAmount,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                                const Text(
+                                  'Tap to flip',
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      )
+                    : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           buildHeader(),
                           const Spacer(),
                           Text(
-                            backLabel,
+                            frontLabel,
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 13,
@@ -446,7 +508,7 @@ class HomePageState extends State<HomePage> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                backAmount,
+                                frontAmount,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 28,
@@ -454,59 +516,22 @@ class HomePageState extends State<HomePage> {
                                   letterSpacing: -0.5,
                                 ),
                               ),
-                              const Text(
-                                'Tap to flip',
-                                style: TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 11,
+                              Text(
+                                secondaryMetric,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
                           ),
                         ],
                       ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        buildHeader(),
-                        const Spacer(),
-                        Text(
-                          frontLabel,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              frontAmount,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 28,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                            Text(
-                              secondaryMetric,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -545,7 +570,7 @@ class HomePageState extends State<HomePage> {
     }
 
     final filteredExpenses = bankExpenses.where((item) {
-      if (_currentToggleIndex == 0 && _selectedDateRange == null) {
+      if (_selectedDateRange == null) {
         if (item.timestamp.month != now.month ||
             item.timestamp.year != now.year) {
           return false;
@@ -651,61 +676,75 @@ class HomePageState extends State<HomePage> {
         decoration: AppTheme.getBackgroundDecoration(themeMode),
         child: Column(
           children: [
-            if (_isSearchMode)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: TextField(
-                  controller: _searchController,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: 'Search merchant, category, amount...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                ),
-              ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              child: _isSearchMode
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: TextField(
+                        controller: _searchController,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                          hintText: 'Search merchant, category, amount...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear_rounded),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onChanged: (val) =>
+                            setState(() => _searchQuery = val.trim()),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Column(
                 children: [
-                  CurvedToggleButton(
-                    selectedIndex: _currentToggleIndex,
-                    labels: const [
-                      AppConstants.transaction,
-                      AppConstants.balance,
-                    ],
-                    onChanged: (index) {
-                      setState(() {
-                        _currentToggleIndex = index;
-                        _isFlipped = false;
-                      });
-                    },
+                  AnimatedEntrance(
+                    delay: const Duration(milliseconds: 60),
+                    child: CurvedToggleButton(
+                      selectedIndex: _currentToggleIndex,
+                      labels: const [
+                        AppConstants.transaction,
+                        AppConstants.balance,
+                      ],
+                      onChanged: (index) {
+                        setState(() {
+                          _currentToggleIndex = index;
+                          _isFlipped = false;
+                        });
+                      },
+                    ),
                   ),
                   const SizedBox(height: 14),
-                  _buildAccountCard(
-                    theme,
-                    appData,
-                    frontLabel: frontLabel,
-                    frontAmount: frontAmount,
-                    backLabel: backLabel,
-                    backAmount: backAmount,
-                    secondaryMetric: secondaryMetric,
+                  AnimatedEntrance(
+                    delay: const Duration(milliseconds: 140),
+                    child: _buildAccountCard(
+                      theme,
+                      appData,
+                      frontLabel: frontLabel,
+                      frontAmount: frontAmount,
+                      backLabel: backLabel,
+                      backAmount: backAmount,
+                      secondaryMetric: secondaryMetric,
+                    ),
                   ),
                   const SizedBox(height: 12),
-                  LayoutBuilder(
+                  AnimatedEntrance(
+                    delay: const Duration(milliseconds: 220),
+                    child: LayoutBuilder(
                     builder: (context, constraints) {
                       final containerWidth = (constraints.maxWidth - 20) / 3;
                       return Row(
@@ -775,6 +814,7 @@ class HomePageState extends State<HomePage> {
                       );
                     },
                   ),
+                  ),
                   if (hasActiveFilters)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -800,6 +840,26 @@ class HomePageState extends State<HomePage> {
                         ],
                       ),
                     ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _selectedDateRange == null
+                              ? 'This Month • ${DateFormat('MMMM yyyy').format(now)}'
+                              : '${DateFormat('dd MMM').format(_selectedDateRange!.start)} - ${DateFormat('dd MMM yy').format(_selectedDateRange!.end)}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${filteredExpenses.length} txn${filteredExpenses.length == 1 ? '' : 's'}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -845,8 +905,7 @@ class HomePageState extends State<HomePage> {
                       : filteredExpenses.isEmpty
                           ? Center(
                               child: Text(
-                                _currentToggleIndex == 0 &&
-                                        _selectedDateRange == null
+                                _selectedDateRange == null
                                     ? 'No transactions this month.\nTap + to add or import a statement.'
                                     : 'No matching transactions found.',
                                 textAlign: TextAlign.center,
@@ -854,6 +913,9 @@ class HomePageState extends State<HomePage> {
                               ),
                             )
                           : ListView.builder(
+                              physics: const BouncingScrollPhysics(
+                                parent: AlwaysScrollableScrollPhysics(),
+                              ),
                               padding: const EdgeInsets.only(bottom: 110, top: 4),
                               itemCount: filteredExpenses.length,
                               itemBuilder: (context, index) {
@@ -864,7 +926,10 @@ class HomePageState extends State<HomePage> {
                                     ? AppColors.secondaryGreen
                                     : theme.textTheme.headlineLarge?.color;
 
-                                return GestureDetector(
+                                return ScrollRevealItem(
+                                  key: ValueKey('reveal_${item.id}'),
+                                  index: index,
+                                  child: GestureDetector(
                                   onLongPress: () {
                                     setState(() {
                                       _isSelectionMode = true;
@@ -889,7 +954,7 @@ class HomePageState extends State<HomePage> {
                                     enabled: !_isSelectionMode,
                                     endActionPane: ActionPane(
                                       motion: const DrawerMotion(),
-                                      extentRatio: 0.56,
+                                      extentRatio: 0.42,
                                       children: [
                                         SlidableAction(
                                           onPressed: (_) {
@@ -902,8 +967,7 @@ class HomePageState extends State<HomePage> {
                                           backgroundColor:
                                               AppColors.secondaryGreen,
                                           foregroundColor: Colors.white,
-                                          icon: FontAwesomeIcons.pencil,
-                                          label: 'Edit',
+                                          icon: Icons.edit_outlined,
                                         ),
                                         SlidableAction(
                                           onPressed: (_) {
@@ -929,8 +993,7 @@ class HomePageState extends State<HomePage> {
                                           },
                                           backgroundColor: AppColors.danger,
                                           foregroundColor: Colors.white,
-                                          icon: FontAwesomeIcons.trash,
-                                          label: 'Delete',
+                                          icon: Icons.delete_outline_rounded,
                                         ),
                                         SlidableAction(
                                           onPressed: (_) {
@@ -944,8 +1007,7 @@ class HomePageState extends State<HomePage> {
                                           },
                                           backgroundColor: AppColors.amber,
                                           foregroundColor: Colors.white,
-                                          icon: FontAwesomeIcons.clock,
-                                          label: 'Remind',
+                                          icon: Icons.alarm_add_outlined,
                                         ),
                                       ],
                                     ),
@@ -998,6 +1060,7 @@ class HomePageState extends State<HomePage> {
                                         style: theme.textTheme.bodySmall,
                                       ),
                                     ),
+                                  ),
                                   ),
                                 );
                               },

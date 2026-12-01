@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/models/salary_schedule.dart';
 
 class FirebaseService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -217,6 +218,86 @@ class FirebaseService {
         .collection(FirebaseConstants.userBankCollection)
         .doc(bankDocId)
         .delete();
+  }
+
+  /// Atomically saves a salary schedule and enforces that at most ONE salary is active.
+  Future<void> saveSalaryScheduleAtomic({
+    required String userEmail,
+    required SalarySchedule schedule,
+    required List<String> otherSalaryIds,
+  }) async {
+    final colRef = _firestore
+        .collection(FirebaseConstants.usersCollection)
+        .doc(userEmail)
+        .collection(FirebaseConstants.salariesCollection);
+
+    final batch = _firestore.batch();
+    if (schedule.isActive) {
+      for (final otherId in otherSalaryIds) {
+        if (otherId == schedule.id) continue;
+        batch.update(colRef.doc(otherId), {'isActive': false});
+      }
+    }
+    batch.set(colRef.doc(schedule.id), schedule.toMap());
+    await batch.commit();
+  }
+
+  Future<void> setSalaryActiveAtomic({
+    required String userEmail,
+    required String targetSalaryId,
+    required bool isActive,
+    required List<String> allSalaryIds,
+  }) async {
+    final colRef = _firestore
+        .collection(FirebaseConstants.usersCollection)
+        .doc(userEmail)
+        .collection(FirebaseConstants.salariesCollection);
+
+    final batch = _firestore.batch();
+    for (final id in allSalaryIds) {
+      batch.update(colRef.doc(id), {
+        'isActive': isActive ? (id == targetSalaryId) : false,
+        'updatedAt': DateTime.now(),
+      });
+    }
+    await batch.commit();
+  }
+
+  Future<void> creditSalaryDepositAtomic({
+    required String userEmail,
+    required SalarySchedule schedule,
+    required String salaryCategoryId,
+    required DateTime creditTimestamp,
+    required String monthKey,
+  }) async {
+    final userDoc =
+        _firestore.collection(FirebaseConstants.usersCollection).doc(userEmail);
+    final expenseDocId = schedule.autoExpenseDocId(creditTimestamp);
+
+    final batch = _firestore.batch();
+    batch.set(
+      userDoc.collection(FirebaseConstants.expenseCollection).doc(expenseDocId),
+      {
+        FirebaseConstants.documentIdField: expenseDocId,
+        FirebaseConstants.amountField: schedule.amount,
+        FirebaseConstants.bankIdField: schedule.bankId,
+        FirebaseConstants.expenseField: schedule.title,
+        FirebaseConstants.expenseCategoryField: salaryCategoryId,
+        FirebaseConstants.transactionTypeField:
+            AppConstants.transactionTypeDeposit,
+        FirebaseConstants.timestampField: creditTimestamp,
+        FirebaseConstants.updatedAtField: DateTime.now(),
+        FirebaseConstants.sourceField: 'auto_salary',
+      },
+    );
+    batch.update(
+      userDoc.collection(FirebaseConstants.salariesCollection).doc(schedule.id),
+      {
+        'lastCreditedMonth': monthKey,
+        'updatedAt': DateTime.now(),
+      },
+    );
+    await batch.commit();
   }
 
   Future<void> addNotificationExpense({

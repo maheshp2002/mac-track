@@ -31,7 +31,8 @@ class CurvedToggleButton extends StatelessWidget {
           return GestureDetector(
             onTap: () => onChanged?.call(i),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
               decoration: BoxDecoration(
                 color: isSelected

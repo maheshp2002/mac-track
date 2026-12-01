@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_balance_desc">Active bank balance, monthly spend, and quick add button</string>
+    <string name="widget_quick_actions_desc">Net balance, savings rate, next salary, and quick shortcuts</string>
+    <string name="widget_recent_txns_desc">Latest transactions this month with quick add access</string>
+</resources>
+

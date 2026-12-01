@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
@@ -116,10 +117,15 @@ class _AccountsPageState extends State<AccountsPage> {
         child: Stack(
           children: [
             ListView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
               children: [
                 // Net Consolidated Balance Card
-                Container(
+                AnimatedEntrance(
+                  delay: const Duration(milliseconds: 100),
+                  child: Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
@@ -180,6 +186,7 @@ class _AccountsPageState extends State<AccountsPage> {
                     ],
                   ),
                 ),
+                ),
                 const SizedBox(height: 16),
 
                 if (appData.userBanks.isEmpty)
@@ -214,11 +221,16 @@ class _AccountsPageState extends State<AccountsPage> {
                     ),
                   )
                 else
-                  ...appData.userBanks.map((bank) {
+                  ...appData.userBanks.asMap().entries.map((mapEntry) {
+                    final idx = mapEntry.key;
+                    final bank = mapEntry.value;
                     final balance = bankBalances[bank.bankId] ?? 0.0;
                     final count = bankTxnCounts[bank.bankId] ?? 0;
 
-                    return Container(
+                    return ScrollRevealItem(
+                      key: ValueKey('bank_${bank.documentId}'),
+                      index: idx,
+                      child: Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -315,6 +327,7 @@ class _AccountsPageState extends State<AccountsPage> {
                           ),
                         ],
                       ),
+                    ),
                     );
                   }),
               ],

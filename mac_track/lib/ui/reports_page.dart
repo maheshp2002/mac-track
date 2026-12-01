@@ -4,11 +4,13 @@ import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/services/report_export_service.dart';
+import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/components/toast.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/utils/report_analytics.dart';
 import 'package:provider/provider.dart';
 
@@ -81,29 +83,19 @@ class _ReportsPageState extends State<ReportsPage> {
 
   Future<void> _pickCustomRange() async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
+    final picked = await showDialog<DateTimeRange>(
       context: context,
-      firstDate: DateTime(2015),
-      lastDate: now.add(const Duration(days: 365)),
-      initialDateRange: _customRange ??
-          DateTimeRange(
-            start: DateTime(now.year, now.month, 1),
-            end: now,
-          ),
+      builder: (_) => CalendarRangePickerDialog(
+        initialRange: _customRange ??
+            DateTimeRange(
+              start: DateTime(now.year, now.month, 1),
+              end: now,
+            ),
+      ),
     );
     if (picked != null && mounted) {
       setState(() {
-        _customRange = DateTimeRange(
-          start: DateTime(picked.start.year, picked.start.month, picked.start.day),
-          end: DateTime(
-            picked.end.year,
-            picked.end.month,
-            picked.end.day,
-            23,
-            59,
-            59,
-          ),
-        );
+        _customRange = picked;
         _periodPreset = ReportPeriodPreset.custom;
       });
     }
@@ -245,6 +237,9 @@ class _ReportsPageState extends State<ReportsPage> {
       body: Container(
         decoration: AppTheme.getBackgroundDecoration(themeMode),
         child: ListView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
           children: [
             // Period selector chips
@@ -412,7 +407,9 @@ class _ReportsPageState extends State<ReportsPage> {
             const SizedBox(height: 16),
 
             // Statement Summary Header Card
-            Container(
+            AnimatedEntrance(
+              delay: const Duration(milliseconds: 120),
+              child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: custom?.cardBackgroundColor,
@@ -507,11 +504,14 @@ class _ReportsPageState extends State<ReportsPage> {
                 ],
               ),
             ),
+            ),
             const SizedBox(height: 14),
 
             // Category Breakdown Table Card
             if (summary.categoryBreakdown.isNotEmpty) ...[
-              Container(
+              AnimatedEntrance(
+                delay: const Duration(milliseconds: 240),
+                child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: custom?.cardBackgroundColor,
@@ -525,52 +525,90 @@ class _ReportsPageState extends State<ReportsPage> {
                   children: [
                     Text('Category Allocation', style: theme.textTheme.titleLarge),
                     const SizedBox(height: 12),
-                    ...summary.categoryBreakdown.map((c) {
+                    ...summary.categoryBreakdown.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final c = entry.value;
+                      final visual = AppIcons.categoryVisual(c.categoryName);
+                      final targetFraction =
+                          (c.percentage / 100).clamp(0.0, 1.0);
+                      final durationMs = 1100 + (idx.clamp(0, 6) * 120);
+
                       return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            CategoryIconBadge(
-                              categoryName: c.categoryName,
-                              size: 32,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    c.categoryName,
-                                    style: theme.textTheme.bodyLarge
-                                        ?.copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                  Text(
-                                    '${c.count} txn${c.count == 1 ? '' : 's'}',
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey(
+                            'rep_prog_${c.categoryName}_${_periodPreset.name}_${_selectedBankId}_${c.amount}',
+                          ),
+                          duration: Duration(milliseconds: durationMs),
+                          curve: Curves.easeOutCubic,
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          builder: (context, t, _) {
+                            return Column(
                               children: [
-                                Text(
-                                  inr.format(c.amount),
-                                  style: theme.textTheme.bodyLarge
-                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                Row(
+                                  children: [
+                                    CategoryIconBadge(
+                                      categoryName: c.categoryName,
+                                      size: 32,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            c.categoryName,
+                                            style: theme.textTheme.bodyLarge
+                                                ?.copyWith(
+                                                    fontWeight: FontWeight.w600),
+                                          ),
+                                          Text(
+                                            '${c.count} txn${c.count == 1 ? '' : 's'}',
+                                            style: theme.textTheme.bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          inr.format(c.amount * t),
+                                          style: theme.textTheme.bodyLarge
+                                              ?.copyWith(
+                                                  fontWeight: FontWeight.w700),
+                                        ),
+                                        Text(
+                                          '${(c.percentage * t).toStringAsFixed(1)}%',
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  '${c.percentage.toStringAsFixed(1)}%',
-                                  style: theme.textTheme.bodySmall,
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(5),
+                                  child: LinearProgressIndicator(
+                                    value: targetFraction * t,
+                                    minHeight: 5.5,
+                                    backgroundColor:
+                                        visual.color.withValues(alpha: 0.12),
+                                    valueColor:
+                                        AlwaysStoppedAnimation(visual.color),
+                                  ),
                                 ),
                               ],
-                            ),
-                          ],
+                            );
+                          },
                         ),
                       );
                     }),
                   ],
                 ),
+              ),
               ),
               const SizedBox(height: 14),
             ],
