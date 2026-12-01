@@ -16,8 +16,8 @@ class AppConstants {
   static const String balance = 'Balance';
   static const String englishIndiaLocale = 'en_IN';
   static const String rupeesSymbol = '₹';
-  static const String manualToggle= 'Manual';
-  static const String csvToggle = 'CSV';
+  static const String manualToggle = 'Manual';
+  static const String csvToggle = 'Statement';
   static const String salaryCategory = 'Salary';
 }
 
@@ -31,7 +31,7 @@ class FirebaseConstants {
   static const String expenseTypesCollection = 'expenseTypes';
   static const String counterpartyCollection = 'counterparties';
 
-  //Firebase Fields
+  // Firebase Fields
   static const String primaryIdField = 'id';
   static const String nameField = 'name';
   static const String amountField = 'amount';
@@ -53,5 +53,7 @@ class FirebaseConstants {
   static const String sourceField = 'source';
   static const String counterpartyIdField = 'counterpartyId';
   static const String counterpartyNameField = 'counterpartyName';
+  static const String counterpartyPhoneField = 'counterpartyPhone';
+  static const String referenceField = 'reference';
   static const String updatedAtField = 'updatedAt';
 }

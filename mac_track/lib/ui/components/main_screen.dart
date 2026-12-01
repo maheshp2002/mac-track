@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:mac_track/ui/accounts_page.dart';
 import 'package:mac_track/ui/components/floating_bottom_nav.dart';
 import 'package:mac_track/ui/components/full_screen_modal.dart';
 import 'package:mac_track/ui/homepage.dart';
 import 'package:mac_track/ui/insight.dart';
+import 'package:mac_track/ui/reports_page.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -17,22 +19,26 @@ class _MainScreenState extends State<MainScreen> {
   final List<Widget> _pages = const [
     HomePage(),
     Insight(),
+    ReportsPage(),
+    AccountsPage(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       extendBody: true,
-      body: _pages[_index],
+      body: IndexedStack(
+        index: _index,
+        children: _pages,
+      ),
       bottomNavigationBar: FloatingBottomNav(
         currentIndex: _index,
         onAdd: () async {
           await openFullScreenModal(context, null, null);
         },
         onTap: (i) {
-          setState(() {
-            _index = i;
-          });
+          if (_index == i) return;
+          setState(() => _index = i);
         },
       ),
     );

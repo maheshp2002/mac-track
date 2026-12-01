@@ -1,0 +1,337 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/components/app_icons.dart';
+import 'package:mac_track/ui/components/common_app_bar.dart';
+import 'package:mac_track/ui/components/theme_manager.dart';
+import 'package:mac_track/ui/components/toast.dart';
+import 'package:mac_track/ui/dialogues/add_bank.dart';
+import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/common_dialog.dart';
+import 'package:provider/provider.dart';
+
+class AccountsPage extends StatefulWidget {
+  const AccountsPage({super.key});
+
+  @override
+  State<AccountsPage> createState() => _AccountsPageState();
+}
+
+class _AccountsPageState extends State<AccountsPage> {
+  bool _isMutating = false;
+
+  Future<void> _setPrimary(AppDataProvider appData, UserBankItem bank) async {
+    if (_isMutating || bank.isPrimary) return;
+    setState(() => _isMutating = true);
+    try {
+      await appData.setPrimaryBank(bank.documentId);
+      appData.selectBank(bank.bankId);
+      showToast('${bank.name} set as primary');
+    } catch (_) {
+      showToast('Failed to update primary bank', isSuccess: false);
+    } finally {
+      if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  Future<void> _confirmDeleteBank(
+    AppDataProvider appData,
+    UserBankItem bank,
+  ) async {
+    final theme = Theme.of(context);
+    if (bank.isPrimary && appData.userBanks.length > 1) {
+      showDialog(
+        context: context,
+        builder: (ctx) => CommonDialog(
+          title: 'Action Not Allowed',
+          primaryActionText: 'OK',
+          cancelText: null,
+          onPrimaryAction: () => Navigator.of(ctx).pop(),
+          body: Text(
+            'You cannot delete the primary bank while other banks exist. Please make another bank primary first.',
+            style: theme.textTheme.bodyLarge,
+          ),
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => CommonDialog(
+        title: 'Delete Bank Account',
+        primaryActionText: 'Delete',
+        cancelText: 'Cancel',
+        body: Text(
+          'Delete "${bank.name}" and all its associated transactions? This cannot be undone.',
+          style: theme.textTheme.bodyLarge,
+        ),
+        onPrimaryAction: () async {
+          Navigator.of(ctx).pop();
+          setState(() => _isMutating = true);
+          try {
+            await appData.deleteBank(bank);
+            showToast('${bank.name} deleted');
+          } catch (_) {
+            showToast('Failed to delete bank', isSuccess: false);
+          } finally {
+            if (mounted) setState(() => _isMutating = false);
+          }
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final themeMode = Provider.of<ThemeManager>(context).themeMode;
+    final theme = Theme.of(context);
+    final custom = theme.extension<AppThemeExtension>();
+    final appData = context.watch<AppDataProvider>();
+
+    final inr = NumberFormat.currency(
+      locale: AppConstants.englishIndiaLocale,
+      symbol: AppConstants.rupeesSymbol,
+      decimalDigits: 0,
+    );
+
+    // Aggregate per bank in one pass
+    final bankBalances = <String, double>{};
+    final bankTxnCounts = <String, int>{};
+    double netWorth = 0;
+
+    for (final tx in appData.expenses) {
+      final delta = tx.isDeposit ? tx.amount : -tx.amount;
+      bankBalances[tx.bankId] = (bankBalances[tx.bankId] ?? 0) + delta;
+      bankTxnCounts[tx.bankId] = (bankTxnCounts[tx.bankId] ?? 0) + 1;
+      netWorth += delta;
+    }
+
+    return Scaffold(
+      appBar: const CommonAppBar(title: 'Bank Accounts'),
+      body: Container(
+        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        child: Stack(
+          children: [
+            ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+              children: [
+                // Net Consolidated Balance Card
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Consolidated Net Balance',
+                            style: TextStyle(color: Colors.white70, fontSize: 13),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            inr.format(netWorth),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${appData.userBanks.length} linked account${appData.userBanks.length == 1 ? '' : 's'}',
+                            style: const TextStyle(
+                                color: Colors.white60, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (_) => AddBankDialog(
+                              userBanks: appData.userBanks
+                                  .map((b) => b.toLegacyMap())
+                                  .toList(),
+                            ),
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.secondaryGreen,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add Bank'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                if (appData.userBanks.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: custom?.cardBackgroundColor,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: custom?.cardBorderColor ?? Colors.grey,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(
+                          Icons.account_balance_outlined,
+                          size: 40,
+                          color: AppColors.secondaryGreen,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'No banks linked yet',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Add HDFC, ICICI, SBI, Kotak, Federal, Canara, or any custom bank.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ...appData.userBanks.map((bank) {
+                    final balance = bankBalances[bank.bankId] ?? 0.0;
+                    final count = bankTxnCounts[bank.bankId] ?? 0;
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: custom?.cardBackgroundColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: bank.isPrimary
+                              ? AppColors.secondaryGreen.withValues(alpha: 0.6)
+                              : (custom?.cardBorderColor ?? Colors.grey),
+                          width: bank.isPrimary ? 1.4 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          BankBadge(bankName: bank.name, size: 44),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        bank.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleLarge,
+                                      ),
+                                    ),
+                                    if (bank.isPrimary) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.secondaryGreen
+                                              .withValues(alpha: 0.14),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          'Primary',
+                                          style: TextStyle(
+                                            color: AppColors.secondaryGreen,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Balance: ${inr.format(balance)} • $count txns',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuButton<String>(
+                            color: theme.dialogTheme.backgroundColor,
+                            onSelected: (action) {
+                              if (action == 'primary') {
+                                _setPrimary(appData, bank);
+                              } else if (action == 'select') {
+                                appData.selectBank(bank.bankId);
+                                showToast('Switched active bank to ${bank.name}');
+                              } else if (action == 'delete') {
+                                _confirmDeleteBank(appData, bank);
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              if (!bank.isPrimary)
+                                const PopupMenuItem(
+                                  value: 'primary',
+                                  child: Text('Set as Primary'),
+                                ),
+                              const PopupMenuItem(
+                                value: 'select',
+                                child: Text('Use as Active Bank'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'delete',
+                                child: Text(
+                                  'Delete Bank',
+                                  style: TextStyle(color: AppColors.danger),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+            if (_isMutating)
+              Container(
+                color: Colors.black.withValues(alpha: 0.25),
+                child: const Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.secondaryGreen,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

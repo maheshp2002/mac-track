@@ -1,6 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/sign.dart';
@@ -18,7 +17,9 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onToggleSelectAll;
   final VoidCallback? onDeleteSelected;
   final VoidCallback? onSearch;
+  final bool isSearchActive;
   final VoidCallback? onAdvancedFilterDialog;
+  final List<Widget>? extraActions;
 
   const CommonAppBar({
     super.key,
@@ -30,32 +31,39 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.onToggleSelectAll,
     this.onDeleteSelected,
     this.onSearch,
+    this.isSearchActive = false,
     this.onAdvancedFilterDialog,
+    this.extraActions,
   });
 
   void _signOutAlert(BuildContext context, ThemeData theme) {
     showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) {
-          return CommonDialog(
-            title: "Confirm Sign Out",
-            body: Text("Are you sure you want to sign out?", style: theme.textTheme.bodyLarge,),
-            primaryActionText: "Sign Out",
-            onPrimaryAction: () => _signOut(context),
-            showCloseButton: true,
-            cancelText: "Cancel",
-          );
-        });
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return CommonDialog(
+          title: "Confirm Sign Out",
+          body: Text(
+            "Are you sure you want to sign out?",
+            style: theme.textTheme.bodyLarge,
+          ),
+          primaryActionText: "Sign Out",
+          onPrimaryAction: () => _signOut(context),
+          showCloseButton: true,
+          cancelText: "Cancel",
+        );
+      },
+    );
   }
 
   Future<void> _signOut(BuildContext context) async {
     await FirebaseAuth.instance.signOut();
     await GoogleSignIn().signOut();
     if (context.mounted) {
-      Navigator.pushReplacement(
+      Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (context) => SignInPage()),
+        MaterialPageRoute(builder: (context) => const SignInPage()),
+        (_) => false,
       );
     }
   }
@@ -71,7 +79,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: true,
-      toolbarHeight: 70,
+      toolbarHeight: 62,
       iconTheme: theme.iconTheme,
       title: isSelectionMode
           ? Text(
@@ -87,37 +95,47 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
               icon: const Icon(Icons.close),
               onPressed: onExitSelection,
             )
-          : IconButton(
-              icon: Icon(
-                FontAwesomeIcons.magnifyingGlass,
-                color: theme.iconTheme.color,
-              ),
-              onPressed: onSearch,
-            ),
+          : (onSearch != null
+              ? IconButton(
+                  icon: Icon(
+                    isSearchActive ? Icons.close_rounded : Icons.search_rounded,
+                    color: theme.iconTheme.color,
+                  ),
+                  tooltip: isSearchActive ? 'Close search' : 'Search',
+                  onPressed: onSearch,
+                )
+              : null),
       actions: isSelectionMode
           ? [
               TextButton(
                 onPressed: onToggleSelectAll,
                 child: Text(
-                  selectedCount == totalCount ? "Unselect All" : "Select All",
-                  style: theme.textTheme.bodyLarge,
+                  selectedCount == totalCount && totalCount > 0
+                      ? "Unselect All"
+                      : "Select All",
+                  style: theme.textTheme.bodyMedium,
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.delete),
+                icon: const Icon(Icons.delete_outline_rounded),
                 onPressed: selectedCount != 0 ? onDeleteSelected : null,
               ),
             ]
           : [
+              if (extraActions != null) ...extraActions!,
+              if (onAdvancedFilterDialog != null)
+                IconButton(
+                  icon: const Icon(Icons.tune_rounded, size: 22),
+                  tooltip: 'Filter',
+                  onPressed: onAdvancedFilterDialog,
+                ),
               PopupMenuButton<String>(
-                color: theme.scaffoldBackgroundColor,
-                icon: const Icon(Icons.more_vert),
+                color: theme.dialogTheme.backgroundColor,
+                icon: const Icon(Icons.more_vert_rounded),
                 onSelected: (value) {
                   switch (value) {
                     case "filter":
-                      if (onAdvancedFilterDialog != null) {
-                        onAdvancedFilterDialog!();
-                      }
+                      onAdvancedFilterDialog?.call();
                       break;
                     case "theme":
                       themeManager.toggleTheme();
@@ -128,23 +146,26 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                   }
                 },
                 itemBuilder: (_) {
-                  final items = [
-                    {
-                      "value": "filter",
-                      "label": "Advanced Filters",
-                      "icon": FontAwesomeIcons.filter,
-                    },
+                  final items = <Map<String, dynamic>>[
+                    if (onAdvancedFilterDialog != null)
+                      {
+                        "value": "filter",
+                        "label": "Filter Transactions",
+                        "icon": Icons.tune_rounded,
+                      },
                     {
                       "value": "theme",
-                      "label": "Toggle Theme",
+                      "label": themeManager.themeMode == ThemeMode.dark
+                          ? "Light Mode"
+                          : "Dark Mode",
                       "icon": themeManager.themeMode == ThemeMode.dark
-                          ? Icons.light_mode
-                          : Icons.dark_mode,
+                          ? Icons.light_mode_rounded
+                          : Icons.dark_mode_rounded,
                     },
                     {
                       "value": "logout",
                       "label": "Sign Out",
-                      "icon": FontAwesomeIcons.arrowRightFromBracket,
+                      "icon": Icons.logout_rounded,
                     },
                   ];
 
@@ -161,7 +182,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                           const SizedBox(width: 10),
                           Text(
                             item["label"] as String,
-                            style: theme.textTheme.bodyLarge,
+                            style: theme.textTheme.bodyMedium,
                           ),
                         ],
                       ),
@@ -174,5 +195,5 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(70);
+  Size get preferredSize => const Size.fromHeight(62);
 }

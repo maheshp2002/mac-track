@@ -11,11 +11,11 @@ class SlideInAnimation extends StatefulWidget {
   const SlideInAnimation({
     Key? key,
     required this.child,
-    this.duration = const Duration(milliseconds: 800),
-    this.curve = Curves.easeOut,
+    this.duration = const Duration(milliseconds: 350),
+    this.curve = Curves.easeOutCubic,
     this.delay = Duration.zero,
-    this.startPosition = -1.0, // Starts above the screen
-    this.endPosition = 0.0, // Ends at normal position
+    this.startPosition = -0.2,
+    this.endPosition = 0.0,
   }) : super(key: key);
 
   @override
@@ -26,6 +26,7 @@ class SlideInAnimationState extends State<SlideInAnimation>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<Offset> _animation;
+  bool _disposed = false;
 
   @override
   void initState() {
@@ -35,10 +36,15 @@ class SlideInAnimationState extends State<SlideInAnimation>
       duration: widget.duration,
     );
 
-    // Apply delay to start animation
-    Future.delayed(widget.delay, () {
+    if (widget.delay == Duration.zero) {
       _controller.forward();
-    });
+    } else {
+      Future.delayed(widget.delay, () {
+        if (mounted && !_disposed) {
+          _controller.forward();
+        }
+      });
+    }
 
     _animation = Tween<Offset>(
       begin: Offset(0, widget.startPosition),
@@ -59,6 +65,7 @@ class SlideInAnimationState extends State<SlideInAnimation>
 
   @override
   void dispose() {
+    _disposed = true;
     _controller.dispose();
     super.dispose();
   }

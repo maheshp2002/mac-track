@@ -1,6 +1,7 @@
 import 'package:bot_toast/bot_toast.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/services/flutter_local_notification_plugin.dart';
 import 'package:mac_track/utils/transaction_semantic_classifier.dart';
 import 'package:provider/provider.dart';
@@ -19,8 +20,11 @@ void main() async {
   await TransactionSemanticClassifier.loadDictionary();
 
   runApp(
-    ChangeNotifierProvider(
-      create: (context) => ThemeManager(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ThemeManager()),
+        ChangeNotifierProvider(create: (_) => AppDataProvider()),
+      ],
       child: const MyApp(),
     ),
   );
@@ -34,8 +38,13 @@ class MyApp extends StatelessWidget {
     return Consumer<ThemeManager>(
       builder: (context, themeManager, child) {
         if (!themeManager.isInitialized) {
-          return const Center(
-            child: CircularProgressIndicator(),
+          return const MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              body: Center(
+                child: CircularProgressIndicator(),
+              ),
+            ),
           );
         }
 

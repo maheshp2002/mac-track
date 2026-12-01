@@ -12,6 +12,18 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(':app')
 }
+subprojects {
+    plugins.withId("com.android.library") {
+        androidComponents {
+            finalizeDsl { extension ->
+                extension.ndkVersion = "29.0.14033849"
+                if ((extension.defaultConfig.minSdk ?: 0) < 21) {
+                    extension.defaultConfig.minSdk = 21
+                }
+            }
+        }
+    }
+}
 
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
@@ -23,7 +35,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.1.2'
+        classpath 'com.android.tools.build:gradle:8.7.0'
         classpath 'com.google.gms:google-services:4.4.1'
     }
 }

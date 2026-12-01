@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:intl/intl.dart';
+import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/curved_toggle_button.dart';
+import 'package:mac_track/ui/components/graph.dart';
+import 'package:mac_track/ui/components/theme_manager.dart';
+import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/utils/report_analytics.dart';
 import 'package:provider/provider.dart';
-import 'components/graph.dart';
-import 'components/theme_manager.dart';
-import 'theme.dart';
-import '../../config/constants.dart';
-import '../services/firebase_service.dart';
-import 'package:intl/intl.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 class Insight extends StatefulWidget {
   const Insight({super.key});
@@ -19,392 +19,329 @@ class Insight extends StatefulWidget {
 }
 
 class InsightState extends State<Insight> {
-  late Stream<Map<String, dynamic>> expenseDataStream = Stream.value({});
-  late Stream<Map<String, dynamic>> bankDataStream;
-  late Stream<Map<String, dynamic>> userBankDataStream;
-  late Stream<Map<String, dynamic>> expenseTypesStream;
-  late Stream<Map<String, dynamic>> salaryDataStream;
-  String selectedSalaryItem = "";
-  final firebaseService = FirebaseService();
-  String userEmail = "";
-  String currentBalance = "";
-  String totalExpense = "";
-  String? selectedBankId;
-  List<Map<String, dynamic>> userBanks = [];
-  List<Map<String, dynamic>> salaryData = [];
-
-  @override
-  void initState() {
-    super.initState();
-    User? user = FirebaseAuth.instance.currentUser;
-
-    if (user != null) {
-      setState(() {
-        userEmail = user.email ?? "";
-      });
-    }
-
-    _initializeUser();
-    expenseTypesStream = firebaseService.streamExpenseTypes();
-  }
-
-  void _initializeUser({VoidCallback? callback}) async {
-    bankDataStream = firebaseService.streamBankData();
-
-    userBankDataStream = firebaseService.streamGetAllData(
-      userEmail,
-      FirebaseConstants.userBankCollection,
-    );
-
-    userBankDataStream.listen((userBankData) async {
-      Map<String, dynamic> masterBanks = await bankDataStream.first;
-
-      List<Map<String, dynamic>> updatedUserBanks = [];
-      String? primaryBankId;
-
-      for (var entry in userBankData.entries) {
-        final documentId = entry.key;
-        final prevId = entry.value[FirebaseConstants.bankIdField];
-        final bankId = prevId == AppConstants.otherCategory
-            ? entry.value[FirebaseConstants.bankNameField]
-            : entry.value[FirebaseConstants.bankIdField];
-        final isPrimary = entry.value[FirebaseConstants.isPrimaryField];
-        final bankDetails = prevId == AppConstants.otherCategory
-            ? masterBanks[prevId]
-            : masterBanks[bankId];
-
-        if (bankDetails != null) {
-          updatedUserBanks.add({
-            FirebaseConstants.primaryIdField: bankId,
-            FirebaseConstants.nameField: prevId == AppConstants.otherCategory
-                ? entry.value[FirebaseConstants.bankNameField]
-                : bankDetails[FirebaseConstants.nameField],
-            FirebaseConstants.imageField: bankDetails[FirebaseConstants.imageField],
-            FirebaseConstants.isPrimaryField: isPrimary,
-            FirebaseConstants.documentIdField: documentId,
-          });
-
-          if (isPrimary == true) {
-            primaryBankId = bankId;
-          }
-        }
-      }
-
-      updatedUserBanks.add({
-        FirebaseConstants.primaryIdField: AppConstants.allItem,
-        FirebaseConstants.nameField: AppConstants.allItem,
-        FirebaseConstants.imageField: '',
-        FirebaseConstants.isPrimaryField: false,
-        FirebaseConstants.documentIdField: '',
-      });
-
-      setState(() {
-        userBanks = updatedUserBanks;
-
-        // Ensure the selectedBankId exists in userBanks, else set it to primaryBankId
-        final existingBankIds = updatedUserBanks.map((b) => b[FirebaseConstants.primaryIdField]).toList();
-        if (!existingBankIds.contains(selectedBankId)) {
-          selectedBankId = primaryBankId;
-        }
-
-        // Update UI only if we have a valid selected bank
-        if (selectedBankId != null && selectedBankId!.isNotEmpty) {
-          _changeBank(selectedBankId!);
-        }
-      });
-
-      // Trigger dialog refresh if passed
-      if (callback != null) callback();
-    });
-  }
-
-  void _updateSalaryStream([String? selectedValue]) async {
-    // final email = FirebaseAuth.instance.currentUser!.email!;
-
-    // final expenseDataRaw = await firebaseService
-    //     .streamGetAllData(email, FirebaseConstants.expenseCollection)
-    //     .first;
-
-    // Add ALL option
-    salaryData.add({
-      FirebaseConstants.primaryIdField: AppConstants.allItem,
-      FirebaseConstants.totalAmountField: 0.0
-    });
-
-    selectedSalaryItem = selectedValue ?? selectedSalaryItem;
-
-    if (!salaryData.any((e) =>
-        e[FirebaseConstants.primaryIdField] ==
-        selectedSalaryItem)) {
-      selectedSalaryItem = salaryData.isNotEmpty
-          ? salaryData.first[FirebaseConstants.primaryIdField]
-          : "";
-    }
-
-    double calculatedBalance = 0;
-    double calculatedExpense = 0;
-
-    // for (final salary in filteredSalaries) {
-    //   final salaryId = salary.key;
-    //   final baseAmount =
-    //       (salary.value[FirebaseConstants.totalAmountField] ?? 0)
-    //           .toDouble();
-
-    //   bool includeThisSalary = false;
-
-    //   if (selectedSalaryItem == AppConstants.allItem) {
-    //     includeThisSalary = true;
-    //   } else if (selectedSalaryItem == salaryId) {
-    //     includeThisSalary = true;
-    //   }
-
-    //   if (!includeThisSalary) continue;
-
-    //   calculatedBalance += baseAmount;
-
-    //   for (final expense in expenseDataRaw.values) {
-    //     final matchesBank = selectedBankId ==
-    //             AppConstants.allItem ||
-    //         selectedBankId == null ||
-    //         expense[FirebaseConstants.bankIdField] ==
-    //             selectedBankId;
-
-    //     final matchesSalary =
-    //         expense[FirebaseConstants.salaryDocumentIdField] ==
-    //             salaryId;
-
-    //     if (matchesBank && matchesSalary) {
-    //       final type =
-    //           expense[FirebaseConstants.transactionTypeField];
-    //       final amount =
-    //           (expense[FirebaseConstants.amountField] ?? 0)
-    //               .toDouble();
-
-    //       if (type == AppConstants.transactionTypeDeposit) {
-    //         calculatedBalance += amount;
-    //       } else {
-    //         calculatedBalance -= amount;
-    //         calculatedExpense += amount;
-    //       }
-    //     }
-    //   }
-    // }
-
-    setState(() {
-      currentBalance = NumberFormat.currency(
-        locale: AppConstants.englishIndiaLocale,
-        symbol: AppConstants.rupeesSymbol,
-        decimalDigits: 0,
-      ).format(calculatedBalance);
-
-      totalExpense = NumberFormat.currency(
-        locale: AppConstants.englishIndiaLocale,
-        symbol: AppConstants.rupeesSymbol,
-        decimalDigits: 0,
-      ).format(calculatedExpense);
-    });
-
-    _updateExpenseStream(
-      selectedBankId ?? AppConstants.allItem,
-      selectedSalaryItem == AppConstants.allItem
-          ? null
-          : selectedSalaryItem,
-    );
-  }
-
-  void _updateExpenseStream(String bankId, [String? salaryId]) {
-    expenseDataStream = firebaseService
-        .streamGetAllData(userEmail, FirebaseConstants.expenseCollection)
-        .map((expenseData) {
-      final filtered = expenseData.entries.where((entry) {
-        final data = entry.value;
-
-        final matchesBank = bankId == AppConstants.allItem ||
-            data[FirebaseConstants.bankIdField] == bankId;
-
-        final matchesSalary =
-            salaryId == null ||
-                data[AppConstants.salaryCategory] ==
-                    salaryId;
-
-        return matchesBank && matchesSalary;
-      }).toList();
-
-      return Map.fromEntries(filtered);
-    });
-  }
-
-  void _changeBank(String bankId) {
-    setState(() {
-      selectedBankId = bankId;
-      _updateSalaryStream();
-    });
-  }
-
-  Widget dropDownSelect(
-    ThemeData theme,
-    String dropDownValue,
-    List<DropdownMenuItem<String>>? dropDownItems,
-    void Function(String?) onChangeFunction,
-  ) {
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: dropDownValue,
-        icon: Icon(
-          FontAwesomeIcons.caretDown,
-          color: theme.iconTheme.color,
-          size: 16,
-        ),
-        dropdownColor: theme.scaffoldBackgroundColor,
-        isExpanded: true,
-        items: dropDownItems,
-        onChanged: onChangeFunction,
-      ),
-    );
-  }
+  int _periodIndex = 1; // 0 = Weekly, 1 = Monthly, 2 = Yearly
+  String _selectedBankFilter = AppConstants.allItem;
 
   @override
   Widget build(BuildContext context) {
-    final themeManager = Provider.of<ThemeManager>(context);
-    final themeMode = themeManager.themeMode;
+    final themeMode = Provider.of<ThemeManager>(context).themeMode;
     final theme = Theme.of(context);
-    final customTheme = theme.extension<AppThemeExtension>();
+    final custom = theme.extension<AppThemeExtension>();
+    final appData = context.watch<AppDataProvider>();
+
+    final validBankIds = {
+      AppConstants.allItem,
+      ...appData.userBanks.map((b) => b.bankId),
+    };
+    if (!validBankIds.contains(_selectedBankFilter)) {
+      _selectedBankFilter = AppConstants.allItem;
+    }
+
+    final now = DateTime.now();
+    final bankFiltered = appData.expenses.where((e) {
+      if (_selectedBankFilter == AppConstants.allItem) return true;
+      return e.bankId == _selectedBankFilter;
+    }).toList();
+
+    final periodFiltered = bankFiltered.where((e) {
+      if (_periodIndex == 0) {
+        final weekAgo = DateTime(now.year, now.month, now.day)
+            .subtract(const Duration(days: 6));
+        return !e.timestamp.isBefore(weekAgo);
+      } else if (_periodIndex == 1) {
+        return e.timestamp.month == now.month && e.timestamp.year == now.year;
+      } else {
+        return e.timestamp.year == now.year;
+      }
+    }).toList();
+
+    final summary = ReportSummary.compute(
+      periodFiltered,
+      bankNameResolver: appData.bankDisplayName,
+    );
+
+    final inr = NumberFormat.currency(
+      locale: AppConstants.englishIndiaLocale,
+      symbol: AppConstants.rupeesSymbol,
+      decimalDigits: 0,
+    );
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: const CommonAppBar(
-        title: 'Insight',  totalCount: 0,
-      ),
+      appBar: const CommonAppBar(title: 'Insights'),
       body: Container(
-          decoration: AppTheme.getBackgroundDecoration(themeMode),
-          padding: const EdgeInsets.only(top: kToolbarHeight + 50),
-          child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: StreamBuilder<Map<String, dynamic>>(
-                  stream: expenseDataStream,
-                  builder: (context, expenseSnapshot) {
-                    if (expenseSnapshot.connectionState ==
-                        ConnectionState.waiting) {
-                      return const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.secondaryGreen,
-                        ),
-                      );
-                    } else if (expenseSnapshot.hasError) {
-                      return Center(
+        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                CurvedToggleButton(
+                  selectedIndex: _periodIndex,
+                  labels: const ['Weekly', 'Monthly', 'Yearly'],
+                  onChanged: (idx) => setState(() => _periodIndex = idx),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: custom?.cardBackgroundColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: custom?.cardBorderColor ?? Colors.grey,
+                      ),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _selectedBankFilter,
+                        isExpanded: true,
+                        dropdownColor: theme.dialogTheme.backgroundColor,
+                        items: [
+                          DropdownMenuItem(
+                            value: AppConstants.allItem,
+                            child: Text('All Banks',
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium),
+                          ),
+                          ...appData.userBanks.map((bank) {
+                            return DropdownMenuItem(
+                              value: bank.bankId,
+                              child: Text(
+                                bank.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            );
+                          }),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _selectedBankFilter = val);
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Outflow',
+                    value: inr.format(summary.totalOutflow),
+                    sub: '${summary.outflowCount} debits',
+                    accent: AppColors.danger,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Inflow',
+                    value: inr.format(summary.totalInflow),
+                    sub: '${summary.inflowCount} credits',
+                    accent: AppColors.secondaryGreen,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Savings',
+                    value: '${summary.savingsRatePercent.toStringAsFixed(0)}%',
+                    sub: inr.format(summary.netCashflow),
+                    accent: summary.netCashflow >= 0
+                        ? AppColors.secondaryGreen
+                        : AppColors.danger,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: custom?.cardBackgroundColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: custom?.cardBorderColor ?? Colors.grey,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Cashflow Trend', style: theme.textTheme.titleLarge),
+                      const Row(
+                        children: [
+                          _LegendDot(color: AppColors.secondaryGreen, label: 'In'),
+                          SizedBox(width: 10),
+                          _LegendDot(color: AppColors.danger, label: 'Out'),
+                        ],
+                      ),
+                    ],
+                  ),
+                  ExpenseGraph(
+                    expenses: bankFiltered,
+                    periodIndex: _periodIndex,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: custom?.cardBackgroundColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: custom?.cardBorderColor ?? Colors.grey,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Spending by Category', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 12),
+                  if (summary.categoryBreakdown.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Center(
                         child: Text(
-                          "An Error Occurred",
-                          style: theme.textTheme.bodyLarge,
+                          'No expenses recorded for this period.',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                    )
+                  else
+                    ...summary.categoryBreakdown.map((cat) {
+                      final visual = AppIcons.categoryVisual(cat.categoryName);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                CategoryIconBadge(
+                                  categoryName: cat.categoryName,
+                                  size: 32,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    cat.categoryName,
+                                    style: theme.textTheme.bodyLarge
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                Text(
+                                  '${inr.format(cat.amount)} (${cat.percentage.toStringAsFixed(0)}%)',
+                                  style: theme.textTheme.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: (cat.percentage / 100).clamp(0.0, 1.0),
+                                minHeight: 6,
+                                backgroundColor:
+                                    visual.color.withValues(alpha: 0.12),
+                                valueColor: AlwaysStoppedAnimation(visual.color),
+                              ),
+                            ),
+                          ],
                         ),
                       );
-                    } else {
-                      return Column(children: [
-                        SizedBox(
-                            width: double.infinity,
-                            height: 80,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text("Total Expense",
-                                    style: theme.textTheme.bodyLarge),
-                                Text("Rs. ${totalExpense.isEmpty ? 0.0 : totalExpense}",
-                                    style: theme.textTheme.displayLarge)
-                              ],
-                            )),
-                        const CurvedToggleButton(),
-                        const ExpenseGraph(),
-                        const SizedBox(height: 10),
-                        Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                  color: customTheme!.toggleButtonFillColor,
-                                  width: 2),
-                              color: theme.dialogTheme.backgroundColor,
-                            ),
-                            child: Row(children: [
-                              Expanded(
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
-                                  child: dropDownSelect(
-                                    theme,
-                                    selectedBankId ?? "",
-                                    userBanks.map((bank) {
-                                      return DropdownMenuItem<String>(
-                                          value: bank[FirebaseConstants.primaryIdField],
-                                          child: Text(
-                                            bank['name'],
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodyLarge!
-                                                .copyWith(
-                                              color: theme
-                                                  .textTheme.bodyLarge!.color,
-                                            ),
-                                          ));
-                                    }).toList(),
-                                    (value) {
-                                      if (value == AppConstants.allItem) return;
-                                      _changeBank(value!);
-                                    },
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                width: 1,
-                                height: 40,
-                                color: customTheme.toggleButtonFillColor,
-                              ),
-                              Expanded(
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
-                                  child: dropDownSelect(
-                                    theme,
-                                    selectedSalaryItem.isEmpty &&
-                                            salaryData.isNotEmpty
-                                        ? salaryData.first[FirebaseConstants.primaryIdField]
-                                        : selectedSalaryItem,
-                                    salaryData.map((salary) {
-                                      final salaryId =
-                                          salary[FirebaseConstants.primaryIdField]; // use doc ID as value
-                                      final displayAmount =
-                                          salary[FirebaseConstants.totalAmountField] ?? 0;
+                    }),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-                                      return DropdownMenuItem<String>(
-                                        value: salaryId,
-                                        child: Row(
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                displayAmount !=
-                                                        AppConstants.allItem
-                                                    ? "₹${salary[FirebaseConstants.totalAmountField]}"
-                                                    : displayAmount,
-                                                overflow: TextOverflow.ellipsis,
-                                                style:
-                                                    theme.textTheme.bodyLarge,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }).toList(),
-                                    (value) {
-                                      if (value == null) return;
+class _MetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final String sub;
+  final Color accent;
 
-                                      setState(() {
-                                        selectedSalaryItem = value;
-                                      });
-                                      _updateSalaryStream(value);
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ]))
-                      ]);
-                    }
-                  }))),
+  const _MetricCard({
+    required this.label,
+    required this.value,
+    required this.sub,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final custom = theme.extension<AppThemeExtension>();
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: custom?.cardBackgroundColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: custom?.cardBorderColor ?? Colors.grey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  final Color color;
+  final String label;
+
+  const _LegendDot({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
     );
   }
 }

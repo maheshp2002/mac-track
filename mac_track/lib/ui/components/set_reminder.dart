@@ -18,30 +18,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 class SetReminderDialog extends StatefulWidget {
   final String documentId;
   final String reminderName;
-  const SetReminderDialog(
-      {super.key, required this.documentId, required this.reminderName});
+  const SetReminderDialog({
+    super.key,
+    required this.documentId,
+    required this.reminderName,
+  });
 
   @override
   SetReminderDialogState createState() => SetReminderDialogState();
 }
 
 class SetReminderDialogState extends State<SetReminderDialog> {
-  Time _time = Time(hour: 11, minute: 30, second: 20);
+  Time _time = Time(hour: 11, minute: 30, second: 0);
   String _selectedReminderType = AppConstants.reminderOnce;
-  bool isReminder = false;
-  bool isReminderCompleted = false;
   final _formKey = GlobalKey<FormState>();
 
   @override
   void initState() {
-    final now = DateTime.now();
-    _time = Time(hour: now.hour, minute: now.minute, second: now.second);
     super.initState();
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
+    final now = DateTime.now();
+    _time = Time(hour: now.hour, minute: now.minute, second: 0);
   }
 
   void onTimeChanged(Time newTime) {
@@ -51,7 +47,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
   }
 
   Future<void> _setReminder() async {
-    checkAndRequestExactAlarm();
+    await checkAndRequestExactAlarm();
     try {
       final reminder = await Reminders.setReminder(
         documentId: widget.documentId,
@@ -59,11 +55,9 @@ class SetReminderDialogState extends State<SetReminderDialog> {
         type: _selectedReminderType,
         reminderName: widget.reminderName,
       );
+      if (!mounted) return;
       if (reminder) {
         showToast('Reminder set successfully', isSuccess: true);
-
-        if (!mounted) return;
-
         Navigator.pop(context);
       } else {
         showToast('Failed to set reminder', isSuccess: false);
@@ -73,28 +67,21 @@ class SetReminderDialogState extends State<SetReminderDialog> {
     }
   }
 
-  Future<void> ensureExactAlarmPermission() async {
-    final androidInfo = await DeviceInfoPlugin().androidInfo;
-    if (androidInfo.version.sdkInt >= 31) {
-      // Ask the user to manually allow it
-      const intent = AndroidIntent(
-        action: 'android.settings.REQUEST_SCHEDULE_EXACT_ALARM',
-      );
-      await intent.launch();
-    }
-  }
-
   Future<void> checkAndRequestExactAlarm() async {
-    final prefs = await SharedPreferences.getInstance();
-    final hasAsked = prefs.getBool('exact_alarm_requested') ?? false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasAsked = prefs.getBool('exact_alarm_requested') ?? false;
 
-    final androidInfo = await DeviceInfoPlugin().androidInfo;
-    if (androidInfo.version.sdkInt >= 31 && !hasAsked) {
-      const intent = AndroidIntent(
-        action: 'android.settings.REQUEST_SCHEDULE_EXACT_ALARM',
-      );
-      await intent.launch();
-      await prefs.setBool('exact_alarm_requested', true);
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      if (androidInfo.version.sdkInt >= 31 && !hasAsked) {
+        const intent = AndroidIntent(
+          action: 'android.settings.REQUEST_SCHEDULE_EXACT_ALARM',
+        );
+        await intent.launch();
+        await prefs.setBool('exact_alarm_requested', true);
+      }
+    } catch (_) {
+      // Non-Android platforms skip exact alarm intent safely
     }
   }
 
@@ -116,11 +103,12 @@ class SetReminderDialogState extends State<SetReminderDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                dropdownColor: theme.scaffoldBackgroundColor,
+                dropdownColor: theme.dialogTheme.backgroundColor,
                 icon: Icon(
                   FontAwesomeIcons.repeat,
+                  size: 16,
                   color: theme.iconTheme.color,
                 ),
                 initialValue: _selectedReminderType,
@@ -131,36 +119,28 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                   );
                 }).toList(),
                 onChanged: (selectedName) {
-                  setState(() {
-                    _selectedReminderType = selectedName!;
-                  });
+                  if (selectedName == null) return;
+                  setState(() => _selectedReminderType = selectedName);
                 },
                 decoration: InputDecoration(
                   labelText: 'Reminder Frequency',
                   labelStyle: theme.textTheme.labelSmall,
                   border: const OutlineInputBorder(),
                   focusedBorder: const OutlineInputBorder(
-                    borderSide: BorderSide(color: AppColors.secondary),
+                    borderSide: BorderSide(color: AppColors.secondaryGreen),
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
-              TextButton(
-                style: ButtonStyle(
-                  backgroundColor:
-                      WidgetStateProperty.all(AppColors.transparent),
-                  side: WidgetStateProperty.all(
-                    BorderSide(
-                      color: themeMode == ThemeMode.dark
-                          ? AppColors.white
-                          : Colors.black54,
-                      width: 1,
-                    ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(
+                    color: themeMode == ThemeMode.dark
+                        ? AppColors.white70
+                        : Colors.black38,
                   ),
-                  shape: WidgetStateProperty.all(
-                    RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8.0),
-                    ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
                 onPressed: () {
@@ -170,66 +150,40 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                       value: _time,
                       onChange: onTimeChanged,
                       backgroundColor: theme.scaffoldBackgroundColor,
-                      showSecondSelector: true,
+                      showSecondSelector: false,
                       minuteInterval: TimePickerInterval.FIVE,
-                      themeData: Theme.of(context).copyWith(
-                        timePickerTheme: TimePickerThemeData(
-                          backgroundColor:
-                              Theme.of(context).colorScheme.surface,
-                          dialHandColor: AppColors.secondaryGreen,
-                          hourMinuteTextColor:
-                              theme.textTheme.labelSmall!.color,
-                          dialBackgroundColor:
-                              Theme.of(context).colorScheme.primaryContainer,
-                          entryModeIconColor: AppColors.secondaryGreen,
-                        ),
-                        colorScheme: Theme.of(context).colorScheme.copyWith(
-                              primary: AppColors.secondaryGreen,
-                              onPrimary: Colors.white,
-                              surface: theme.scaffoldBackgroundColor,
-                              onSurface: theme.scaffoldBackgroundColor,
-                            ),
-                        dialogTheme: DialogThemeData(
-                          backgroundColor: theme.scaffoldBackgroundColor,
-                        ),
-                      ),
                     ),
                   );
                 },
-                child: Text(
-                  "$_time",
-                  style: theme.textTheme.bodySmall,
+                icon: const Icon(Icons.access_time_rounded, size: 18),
+                label: Text(
+                  '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
+                  style: theme.textTheme.bodyLarge,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               SizedBox(
-                width: 200,
+                width: double.infinity,
                 child: ElevatedButton(
                   onPressed: _setReminder,
-                  style: ButtonStyle(
-                    backgroundColor:
-                        WidgetStateProperty.all(AppColors.secondaryGreen),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.secondaryGreen,
+                    foregroundColor: Colors.white,
                   ),
-                  child: Text(
-                    'Add Reminder',
-                    style: TextStyle(
-                      color: AppColors.white,
-                      fontSize: theme.textTheme.bodyLarge!.fontSize,
-                    ),
-                  ),
+                  child: const Text('Save Reminder'),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               TextButton(
                 onPressed: () async {
+                  final nav = Navigator.of(context);
                   await Reminders.cancelReminder(widget.documentId);
                   showToast("Reminder cancelled");
-                  if (!mounted) return;
-                  Navigator.pop(context);
+                  if (mounted) nav.pop();
                 },
                 child: const Text(
                   "Cancel Reminder",
-                  style: TextStyle(color: Colors.red),
+                  style: TextStyle(color: AppColors.danger),
                 ),
               ),
             ],

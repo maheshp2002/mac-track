@@ -1,13 +1,14 @@
-import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_feather_icons/flutter_feather_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
-import 'package:mac_track/services/firebase_service.dart';
+import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/full_screen_modal.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
+import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 class ExpenseDetailsDialog extends StatefulWidget {
@@ -25,26 +26,7 @@ class ExpenseDetailsDialog extends StatefulWidget {
 }
 
 class ExpenseDetailsDialogState extends State<ExpenseDetailsDialog> {
-  final FirebaseService firebaseService = FirebaseService();
-
-  late Stream<Map<String, dynamic>> expenseStream;
-  late Stream<Map<String, dynamic>> bankMasterStream;
-
-  Map<String, dynamic>? _expenseData;
   bool _isFlipped = false;
-
-  @override
-  void initState() {
-    super.initState();
-
-    expenseStream = firebaseService.streamGetDataInUserById(
-      widget.email,
-      FirebaseConstants.expenseCollection,
-      widget.selectedExpenseId,
-    );
-
-    bankMasterStream = firebaseService.streamBankData();
-  }
 
   Color _lighten(Color color, [double amount = .05]) {
     final hsl = HSLColor.fromColor(color);
@@ -53,7 +35,7 @@ class ExpenseDetailsDialogState extends State<ExpenseDetailsDialog> {
         .toColor();
   }
 
-  Color _darken(Color color, [double amount = .15]) {
+  Color _darken(Color color, [double amount = .14]) {
     final hsl = HSLColor.fromColor(color);
     return hsl
         .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
@@ -63,77 +45,47 @@ class ExpenseDetailsDialogState extends State<ExpenseDetailsDialog> {
   Color _getBaseColor(String transactionType) {
     switch (transactionType) {
       case AppConstants.transactionTypeDeposit:
-        return AppColors.filterButtonBlack;
+        return const Color(0xFF065F46);
       case AppConstants.transactionTypeWithdraw:
-        return AppColors.purple;
+        return const Color(0xFF1E293B);
       case AppConstants.transactionTypeTransfer:
-        return _darken(AppColors.filterButtonGreen, 0.25);
+        return const Color(0xFF1E3A8A);
       default:
-        return AppColors.secondaryGreen;
+        return const Color(0xFF1E293B);
     }
   }
 
-  Future<void> _handleEdit() async {
-    if (_expenseData == null) return;
-
+  Future<void> _handleEdit(ExpenseItem item) async {
     Navigator.of(context).pop();
-
-    await openFullScreenModal(
-      context,
-      widget.selectedExpenseId,
-      _expenseData,
-    );
+    await openFullScreenModal(context, item.id, item.raw);
   }
 
-  Future<void> _shareReminder() async {
-    if (_expenseData == null) return;
-
-    final transactionType =
-        _expenseData![FirebaseConstants.transactionTypeField];
-
-    // Only for withdraw (debit)
-    if (transactionType != AppConstants.transactionTypeWithdraw) {
-      return;
-    }
-
-    final amount =
-        (_expenseData![FirebaseConstants.amountField] ?? 0).toDouble();
-
-    final expenseName = _expenseData![FirebaseConstants.expenseField] ?? '';
-
-    final Timestamp ts = _expenseData![FirebaseConstants.timestampField];
-
-    final date = DateFormat('dd MMM yyyy').format(ts.toDate());
+  Future<void> _shareReminder(ExpenseItem item) async {
+    if (!item.isWithdraw) return;
+    final date = DateFormat('dd MMM yyyy').format(item.timestamp);
 
     final message = '''
-  Reminder:
+Reminder:
 
-  Please send ₹${NumberFormat('#,##0.00').format(amount)} 
-  for "$expenseName"
+Please send ₹${NumberFormat('#,##0.00', 'en_IN').format(item.amount)} for "${item.title}"
+Due date: $date
 
-  Due date: $date
+Sent via MacTrack
+''';
 
-  Sent via MacTrack
-  ''';
-
-    await Share.share(message);
+    await SharePlus.instance.share(ShareParams(text: message));
   }
-
-  // ================= FRONT CARD =================
 
   Widget _buildFrontCard(
     ThemeData theme,
-    String expenseName,
-    double amount,
-    String transactionType,
+    ExpenseItem item,
     String bankName,
-    String createdDate,
-    String? bankImage,
   ) {
+    final formattedCreated = DateFormat('MMM dd, yyyy').format(item.timestamp);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Top row (bank + logo)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -144,99 +96,88 @@ class ExpenseDetailsDialogState extends State<ExpenseDetailsDialog> {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: AppColors.white70,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
-            if (bankImage != null)
-              Container(
-                height: 48,
-                width: 48,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Image.network(bankImage, fit: BoxFit.contain),
-              ),
+            BankBadge(
+              bankName: bankName,
+              size: 40,
+              onDarkSurface: true,
+            ),
           ],
         ),
-
         const Spacer(),
-
-        // Amount
         Text(
-          "₹${NumberFormat('#,##0.00').format(amount)}",
+          "₹${NumberFormat('#,##0.00', 'en_IN').format(item.amount)}",
           style: theme.textTheme.displayMedium?.copyWith(
             color: AppColors.white,
+            fontSize: 28,
             fontWeight: FontWeight.bold,
           ),
         ),
-
-        const SizedBox(height: 12),
-
-        // Expense name
+        const SizedBox(height: 8),
         Text(
-          expenseName,
-          maxLines: 1,
+          item.title,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleLarge?.copyWith(
             color: AppColors.white,
             fontWeight: FontWeight.w600,
           ),
         ),
-
-        const SizedBox(height: 20),
-
-        // Bottom metadata row
+        const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              transactionType.toUpperCase(),
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: AppColors.white70),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                item.transactionType.toUpperCase(),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
             Text(
-              createdDate,
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: AppColors.white70),
+              formattedCreated,
+              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
             ),
           ],
         ),
-
         const SizedBox(height: 8),
-
         Align(
           alignment: Alignment.bottomRight,
           child: Text(
-            "Tap to flip",
-            style:
-                theme.textTheme.labelSmall?.copyWith(color: AppColors.white70),
+            "Tap card for details",
+            style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
           ),
         ),
       ],
     );
   }
 
-  // ================= BACK CARD =================
+  Widget _buildBackCard(ThemeData theme, ExpenseItem item) {
+    final formattedUpdated = item.updatedAt != null
+        ? DateFormat('MMM dd, yyyy').format(item.updatedAt!)
+        : '-';
+    final contactName = item.counterpartyName ?? '';
+    final contactPhone = item.counterpartyPhone ?? '';
 
-  Widget _buildBackCard(
-    ThemeData theme,
-    String category,
-    String contactName,
-    String contactPhone,
-    String updatedDate,
-  ) {
     Widget block(String label, String value) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style:
-                theme.textTheme.labelSmall?.copyWith(color: AppColors.white70),
+            style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             value.isEmpty ? "-" : value,
             maxLines: 1,
@@ -250,185 +191,130 @@ class ExpenseDetailsDialogState extends State<ExpenseDetailsDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        block("Category", category),
-        const SizedBox(height: 20),
+        block("Category", item.categoryName),
+        const SizedBox(height: 16),
         GestureDetector(
-            onTap: _expenseData?[FirebaseConstants.transactionTypeField] ==
-                    AppConstants.transactionTypeWithdraw
-                ? _shareReminder
-                : null,
-            child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Column(children: [
+          onTap: item.isWithdraw ? () => _shareReminder(item) : null,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     block("Contact", contactName.isEmpty ? "-" : contactName),
-                    Text(
-                      contactName.isEmpty ? "" : "• $contactPhone",
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: AppColors.white70),
-                    ),
-                  ]),
-                  if(contactName.isNotEmpty)
-                    const Icon(
-                      FeatherIcons.arrowUpRight,
-                      color: AppColors.primaryGreen,
-                      size: 20,
-                    ),
-                ])),
+                    if (contactPhone.isNotEmpty)
+                      Text(
+                        contactPhone,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: AppColors.white70),
+                      ),
+                  ],
+                ),
+              ),
+              if (contactName.isNotEmpty && item.isWithdraw)
+                const Icon(
+                  FeatherIcons.share2,
+                  color: AppColors.mintAccent,
+                  size: 18,
+                ),
+            ],
+          ),
+        ),
+        if (item.reference != null && item.reference!.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          block("Reference", item.reference!),
+        ],
         const Spacer(),
-        const SizedBox(height: 8),
-        block("Last Updated", updatedDate),
-        const SizedBox(height: 8),
+        block("Last Updated", formattedUpdated),
+        const SizedBox(height: 6),
         Align(
           alignment: Alignment.bottomRight,
           child: Text(
-            "Tap to flip",
-            style:
-                theme.textTheme.labelSmall?.copyWith(color: AppColors.white70),
+            "Tap to flip back",
+            style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
           ),
         ),
       ],
     );
   }
 
-  // ================= BUILD =================
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final appData = context.watch<AppDataProvider>();
+    final item = appData.expenses
+        .where((e) => e.id == widget.selectedExpenseId)
+        .firstOrNull;
+
+    if (item == null) {
+      return CommonDialog(
+        title: 'Expense Details',
+        cancelText: 'Close',
+        body: SizedBox(
+          height: 120,
+          child: Center(
+            child: Text('Transaction not found.', style: theme.textTheme.bodyLarge),
+          ),
+        ),
+      );
+    }
+
+    final bankName = appData.bankDisplayName(item.bankId);
+    final baseColor = _getBaseColor(item.transactionType);
+    final gradientStart = _darken(baseColor, 0.08);
+    final gradientEnd = _lighten(baseColor, 0.06);
 
     return CommonDialog(
-      title: 'Expense Details',
-      cancelText: 'Cancel',
+      title: 'Transaction Details',
+      cancelText: 'Close',
       primaryActionText: 'Edit',
-      onPrimaryAction: _handleEdit,
+      onPrimaryAction: () => _handleEdit(item),
       body: SizedBox(
         width: 520,
-        child: StreamBuilder<Map<String, dynamic>>(
-          stream: expenseStream,
-          builder: (context, snapshot) {
-            if (!snapshot.hasData) {
-              return const Center(
-                child: CircularProgressIndicator(
-                  color: AppColors.secondaryGreen,
+        child: GestureDetector(
+          onTap: () => setState(() => _isFlipped = !_isFlipped),
+          child: TweenAnimationBuilder<double>(
+            duration: const Duration(milliseconds: 420),
+            tween: Tween<double>(begin: 0, end: _isFlipped ? 1 : 0),
+            builder: (context, value, child) {
+              final angle = value * 3.1416;
+              final isBack = angle > 1.5708;
+
+              return Transform(
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.001)
+                  ..rotateY(angle),
+                alignment: Alignment.center,
+                child: Container(
+                  height: 260,
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(
+                      colors: [gradientStart, gradientEnd],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.22),
+                        blurRadius: 16,
+                        offset: const Offset(0, 8),
+                      )
+                    ],
+                  ),
+                  child: isBack
+                      ? Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.rotationY(3.1416),
+                          child: _buildBackCard(theme, item),
+                        )
+                      : _buildFrontCard(theme, item, bankName),
                 ),
               );
-            }
-
-            final data = snapshot.data!;
-            _expenseData = data;
-
-            final amount =
-                (data[FirebaseConstants.amountField] ?? 0).toDouble();
-
-            final transactionType =
-                data[FirebaseConstants.transactionTypeField] ?? '';
-
-            final expenseName = data[FirebaseConstants.expenseField] ?? '';
-
-            final category = data[FirebaseConstants.expenseCategoryField] ?? '';
-
-            final contactName = data['counterpartyName'] ?? '';
-
-            final contactPhone = data['counterpartyPhone'] ?? '';
-
-            final Timestamp createdTs = data[FirebaseConstants.timestampField];
-
-            final Timestamp? updatedTs = data[FirebaseConstants.updatedAtField];
-
-            final formattedCreated =
-                DateFormat('MMM dd, yyyy').format(createdTs.toDate());
-
-            final formattedUpdated = updatedTs != null
-                ? DateFormat('MMM dd, yyyy').format(updatedTs.toDate())
-                : "-";
-
-            final baseColor = _getBaseColor(transactionType);
-            final gradientStart = _darken(baseColor, 0.15);
-            final gradientEnd = _lighten(baseColor, 0.05);
-
-            return StreamBuilder<Map<String, dynamic>>(
-              stream: bankMasterStream,
-              builder: (context, bankSnapshot) {
-                String bankName = "";
-                String? bankImage;
-
-                if (bankSnapshot.hasData) {
-                  final master = bankSnapshot.data!;
-                  final bankData = master[data[FirebaseConstants.bankIdField]];
-
-                  if (bankData != null) {
-                    bankName = bankData[FirebaseConstants.nameField] ?? '';
-                    bankImage = bankData[FirebaseConstants.imageField];
-                  }
-                }
-
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _isFlipped = !_isFlipped;
-                    });
-                  },
-                  child: TweenAnimationBuilder<double>(
-                    duration: const Duration(milliseconds: 500),
-                    tween: Tween<double>(begin: 0, end: _isFlipped ? 1 : 0),
-                    builder: (context, value, child) {
-                      final angle = value * 3.1416;
-                      final isBack = angle > 1.5708;
-
-                      return Transform(
-                        transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.001)
-                          ..rotateY(angle),
-                        alignment: Alignment.center,
-                        child: Container(
-                          height: 280,
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            gradient: LinearGradient(
-                              colors: [gradientStart, gradientEnd],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.3),
-                                blurRadius: 18,
-                                offset: const Offset(0, 10),
-                              )
-                            ],
-                          ),
-                          child: isBack
-                              ? Transform(
-                                  alignment: Alignment.center,
-                                  transform: Matrix4.rotationY(3.1416),
-                                  child: _buildBackCard(
-                                    theme,
-                                    category,
-                                    contactName,
-                                    contactPhone,
-                                    formattedUpdated,
-                                  ),
-                                )
-                              : _buildFrontCard(
-                                  theme,
-                                  expenseName,
-                                  amount,
-                                  transactionType,
-                                  bankName,
-                                  formattedCreated,
-                                  bankImage,
-                                ),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
-            );
-          },
+            },
+          ),
         ),
       ),
     );

@@ -1,30 +1,53 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:mac_track/main.dart';
+import 'package:mac_track/ui/components/app_icons.dart';
+import 'package:mac_track/ui/components/floating_bottom_nav.dart';
+import 'package:mac_track/ui/theme.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('FloatingBottomNav renders all 4 tabs and Add action',
+      (WidgetTester tester) async {
+    int selected = 0;
+    bool added = false;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          bottomNavigationBar: FloatingBottomNav(
+            currentIndex: selected,
+            onTap: (i) => selected = i,
+            onAdd: () => added = true,
+          ),
+        ),
+      ),
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Insights'), findsOneWidget);
+    expect(find.text('Reports'), findsOneWidget);
+    expect(find.text('Banks'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('Reports'));
+    expect(selected, 2);
+
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    expect(added, isTrue);
+  });
+
+  testWidgets('SafeNetworkImage renders fallback silently for invalid URL',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SafeNetworkImage(
+            url: '',
+            fallback: Icon(Icons.account_balance_rounded),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.account_balance_rounded), findsOneWidget);
   });
 }

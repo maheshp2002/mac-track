@@ -1,591 +1,145 @@
-import 'dart:async';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:mac_track/ui/components/toast.dart';
-import 'package:mac_track/services/csv_transaction_importer.dart';
-import 'package:mac_track/ui/widgets/common_dialog.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:toggle_switch/toggle_switch.dart';
-import '../../config/constants.dart';
-import '../../services/firebase_service.dart';
-import '../theme.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
+import 'package:intl/intl.dart';
+import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/services/csv_transaction_importer.dart';
+import 'package:mac_track/ui/components/app_icons.dart';
+import 'package:mac_track/ui/components/curved_toggle_button.dart';
+import 'package:mac_track/ui/components/toast.dart';
+import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/utils/bank_statement_parser.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
 
 class FullScreenModal extends StatefulWidget {
   final Map<String, dynamic>? expense;
   final String? expenseId;
-  const FullScreenModal(
-      {super.key, required this.expense, required this.expenseId});
+
+  const FullScreenModal({
+    super.key,
+    required this.expense,
+    required this.expenseId,
+  });
 
   @override
   FullScreenModalState createState() => FullScreenModalState();
 }
 
 class FullScreenModalState extends State<FullScreenModal> {
-  late Stream<Map<String, dynamic>> _bankDataStream;
-  late Stream<Map<String, dynamic>> userBankDataStream;
-  late Stream<Map<String, dynamic>> expenseTypeDataStream;
-  late Stream<Map<String, dynamic>> salaryDataStream;
-  late Stream<Map<String, dynamic>> counterpartyStream;
-  late FocusNode _amountFocusNode;
-  late FocusNode _expenseFocusNode;
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _expenseController = TextEditingController();
-  List<Map<String, dynamic>> userBanks = [];
-  String? _selectedBankId; // Store the selected bank's document ID
-  bool _isAmountValid = true;
-  bool _isExpenseTypeValid = true;
-  bool _isFormChanged = false;
-  bool iosStyle = true;
-  StreamSubscription<Map<String, dynamic>>? _userBankSub;
-  final FirebaseService _firebaseService = FirebaseService();
-  Map<String, String> _expenseCategoryMap = {}; // name -> document ID
-  List<String> _expenseCategoryNames = [];
+
+  late FocusNode _amountFocusNode;
+  late FocusNode _expenseFocusNode;
+
+  String? _selectedBankId;
   String? _selectedExpenseCategory;
   String? _selectedExpenseCategoryId;
-  int _entryModeIndex = 0;
-  bool _isImporting = false;
-  PlatformFile? _pickedFile;
+  String _selectedTransactionType = AppConstants.transactionTypeWithdraw;
+  DateTime _selectedDate = DateTime.now();
+
   String? _selectedContactName;
   String? _selectedContactPhone;
-  // Dropdown related variables
-  String _selectedTransactionType = AppConstants.transactionTypeWithdraw;
-  final List<String> _transactionTypes = [
-    AppConstants.transactionTypeDeposit,
+
+  int _entryModeIndex = 0; // 0 = Manual, 1 = Statement Import
+  bool _isSaving = false;
+  bool _initializedFromProvider = false;
+
+  // Statement import state
+  PlatformFile? _pickedFile;
+  BankStatementFormat _selectedStatementFormat = BankStatementFormat.autoDetect;
+  StatementImportOutcome? _importPreview;
+  String? _importError;
+  bool _isParsingPreview = false;
+
+  final List<String> _transactionTypes = const [
     AppConstants.transactionTypeWithdraw,
-    AppConstants.transactionTypeTransfer
+    AppConstants.transactionTypeDeposit,
+    AppConstants.transactionTypeTransfer,
   ];
 
-  // Getter
-  bool get _isCsvValid {
-    return _selectedBankId != null && _pickedFile != null;
-  }
-  bool get _isSalaryCategorySelected =>
-      _selectedExpenseCategory == AppConstants.salaryCategory;
   bool get _isEditMode =>
       widget.expenseId != null && widget.expense != null;
-  bool get _isCurrentFormValid {
-    return _validateAmount(_amountController.text) == null &&
-        _validateExpenseType(_expenseController.text) == null &&
-        _selectedBankId != null;
+
+  bool get _isSalaryCategorySelected =>
+      (_selectedExpenseCategory ?? '').toLowerCase() ==
+      AppConstants.salaryCategory.toLowerCase();
+
+  bool get _isManualFormValid {
+    final amt = num.tryParse(_amountController.text.trim());
+    if (amt == null || amt <= 0) return false;
+    if (_selectedBankId == null || _selectedBankId!.isEmpty) return false;
+    if (_selectedExpenseCategory == AppConstants.otherCategory &&
+        _expenseController.text.trim().isEmpty) {
+      return false;
+    }
+    return true;
   }
 
   @override
   void initState() {
     super.initState();
-    _amountFocusNode = FocusNode()
-      ..addListener(() {
-        if (!_amountFocusNode.hasFocus) {
-          _formKey.currentState?.validate();
-          _updateValidationState();
-        }
-      });
-    _expenseFocusNode = FocusNode()
-      ..addListener(() {
-        if (!_expenseFocusNode.hasFocus) {
-          _formKey.currentState?.validate();
-          _updateValidationState();
-        }
-      });
-
-    _bankDataStream = _firebaseService.streamBankData();
-    initializeBankData();
-
-    expenseTypeDataStream = _firebaseService.streamExpenseTypes();
-
-    expenseTypeDataStream.first.then((typesData) {
-      if (!mounted) return;
-
-      final categoryMap = <String, String>{};
-      final categoryNames = <String>[];
-
-      typesData.forEach((docId, data) {
-        final name = data[FirebaseConstants.nameField] as String?;
-        if (name != null && name.isNotEmpty) {
-          categoryMap[name] = docId;
-          categoryNames.add(name);
-        }
-      });
-
-      setState(() {
-        _expenseCategoryMap = categoryMap;
-        _expenseCategoryNames = categoryNames;
-        if (categoryNames.isNotEmpty) {
-          _selectedExpenseCategory = categoryNames.first;
-          _selectedExpenseCategoryId = categoryMap[categoryNames.first];
-          _expenseController.text = categoryNames.first;
-        }
-      });
-
-      if (widget.expense != null && widget.expenseId != null) {
-        setModalData();
-      }
-    });
+    _amountFocusNode = FocusNode();
+    _expenseFocusNode = FocusNode();
   }
 
-  void setModalData() {
-    final expense = widget.expense;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initializedFromProvider) return;
+    _initializedFromProvider = true;
 
-    if (expense == null) return;
+    final appData = context.read<AppDataProvider>();
+    final categoryMap = appData.categoryNameToId;
+    final categoryNames = appData.categoryNames;
 
-    setState(() {
+    if (_isEditMode) {
+      final exp = widget.expense!;
       _amountController.text =
-          expense[FirebaseConstants.amountField]?.toString() ?? '';
-
+          exp[FirebaseConstants.amountField]?.toString() ?? '';
       _expenseController.text =
-          expense[FirebaseConstants.expenseField] ?? '';
-
-      _selectedBankId =
-          expense[FirebaseConstants.bankIdField];
-
+          exp[FirebaseConstants.expenseField]?.toString() ?? '';
+      _selectedBankId = exp[FirebaseConstants.bankIdField]?.toString();
       _selectedTransactionType =
-          expense[FirebaseConstants.transactionTypeField] ??
+          exp[FirebaseConstants.transactionTypeField]?.toString() ??
               AppConstants.transactionTypeWithdraw;
+      _selectedDate =
+          parseFirestoreDate(exp[FirebaseConstants.timestampField]);
 
-      _selectedExpenseCategoryId =
-          expense[FirebaseConstants.expenseCategoryField];
+      final catId =
+          exp[FirebaseConstants.expenseCategoryField]?.toString() ?? '';
+      _selectedExpenseCategoryId = catId;
+      _selectedExpenseCategory = appData.categoryIdToName[catId] ??
+          appData.categoryIdToName[catId.toLowerCase()] ??
+          (categoryNames.contains(catId)
+              ? catId
+              : (categoryNames.isNotEmpty
+                  ? categoryNames.first
+                  : AppConstants.otherCategory));
 
-      final selectedCategoryId =
-          expense[FirebaseConstants.expenseCategoryField];
-
-      _selectedExpenseCategory = _expenseCategoryMap.entries
-          .firstWhere(
-            (entry) => entry.value == selectedCategoryId,
-            orElse: () => const MapEntry('', ''),
-          )
-          .key;
-
-      // Restore contact in edit mode
-      _selectedContactName = expense['counterpartyName'];
-      _selectedContactPhone = expense['counterpartyPhone'];
-    });
-  }
-
-  void initializeBankData() {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
-    userBankDataStream = _firebaseService.streamGetAllData(
-      user.email!,
-      FirebaseConstants.userBankCollection,
-    );
-
-    // Cancel any previous subscription
-    _userBankSub?.cancel();
-
-    // Store the subscription so we can dispose it
-    _userBankSub = userBankDataStream.listen((userBankData) async {
-      // Fetch master banks only once per update
-      final masterBanks = await _bankDataStream.first;
-
-      final List<Map<String, dynamic>> updatedUserBanks = [];
-
-      for (final entry in userBankData.entries) {
-        final prevId = entry.value[FirebaseConstants.bankIdField];
-        final bankId = prevId == AppConstants.otherCategory
-            ? entry.value[FirebaseConstants.bankNameField]
-            : entry.value[FirebaseConstants.bankIdField];
-
-        final bankDetails = prevId == AppConstants.otherCategory
-            ? masterBanks[prevId]
-            : masterBanks[bankId];
-
-        if (bankDetails != null) {
-          updatedUserBanks.add({
-            FirebaseConstants.primaryIdField: bankId,
-            FirebaseConstants.nameField: prevId == AppConstants.otherCategory
-                ? entry.value[FirebaseConstants.bankNameField]
-                : bankDetails[FirebaseConstants.nameField],
-            FirebaseConstants.imageField:
-                bankDetails[FirebaseConstants.imageField],
-            FirebaseConstants.isPrimaryField:
-                entry.value[FirebaseConstants.isPrimaryField],
-          });
-        }
+      _selectedContactName =
+          exp[FirebaseConstants.counterpartyNameField]?.toString();
+      _selectedContactPhone =
+          exp[FirebaseConstants.counterpartyPhoneField]?.toString();
+    } else {
+      if (categoryNames.isNotEmpty) {
+        _selectedExpenseCategory = categoryNames.first;
+        _selectedExpenseCategoryId = categoryMap[categoryNames.first];
+        _expenseController.text = categoryNames.first;
       }
-
-      if (!mounted) return; // prevent setState after dispose
-
-      setState(() {
-        userBanks = updatedUserBanks;
-      });
-    });
-  }
-
-  String? _validateAmount(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Please enter an amount';
+      _selectedBankId = appData.selectedBankId ??
+          appData.primaryBank?.bankId ??
+          (appData.userBanks.isNotEmpty ? appData.userBanks.first.bankId : null);
     }
-    final n = num.tryParse(value);
-    if (n == null || n <= 0) {
-      return 'Invalid amount';
-    }
-    return null;
-  }
-
-  String? _validateExpenseType(String? value) {
-    if (_selectedExpenseCategory == AppConstants.otherCategory &&
-        (value == null || value.trim().isEmpty)) {
-      return 'Please enter an expense type';
-    }
-    return null;
-  }
-
-  void _updateValidationState() {
-    final isAmountValid = _validateAmount(_amountController.text) == null;
-    final isExpenseTypeValid =
-        _validateExpenseType(_expenseController.text) == null;
-
-    if (_isAmountValid == isAmountValid &&
-        _isExpenseTypeValid == isExpenseTypeValid) {
-      return;
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _isAmountValid = isAmountValid;
-      _isExpenseTypeValid = isExpenseTypeValid;
-    });
-  }
-
-  Future<void> _submit() async {
-    final isValid = _formKey.currentState?.validate() ?? false;
-    _updateValidationState();
-
-    if (!isValid || _selectedBankId == null) {
-      if (_selectedBankId == null) {
-        showToast('Please select a bank.');
-      }
-      return;
-    }
-
-    final amount = num.tryParse(_amountController.text.trim())?.toDouble();
-    if (amount == null || amount <= 0) {
-      showToast('Please enter a valid amount.');
-      return;
-    }
-
-    final customExpense = _expenseController.text.trim();
-    final expenseType =
-        customExpense.isNotEmpty ? customExpense : _selectedExpenseCategory;
-    if (expenseType == null || expenseType.isEmpty) {
-      showToast('Please enter an expense type.');
-      return;
-    }
-
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.email == null) {
-      showToast('User not signed in.');
-      return;
-    }
-    final userEmail = user.email!;
-
-    final isEditMode = widget.expenseId != null && widget.expense != null;
-
-    final documentId = isEditMode
-        ? widget.expenseId!
-        : "${DateTime.now().toIso8601String()}_$amount";
-
-    final expenseData = <String, dynamic>{
-      FirebaseConstants.amountField: amount,
-      FirebaseConstants.bankIdField: _selectedBankId,
-      FirebaseConstants.expenseField: expenseType,
-      FirebaseConstants.transactionTypeField: _selectedTransactionType,
-      FirebaseConstants.expenseCategoryField:
-          _selectedExpenseCategoryId ?? _selectedExpenseCategory?.toLowerCase(),
-      FirebaseConstants.timestampField: isEditMode
-        ? widget.expense![FirebaseConstants.timestampField]
-        : DateTime.now(),
-      FirebaseConstants.updatedAtField:  DateTime.now(),
-    };
-
-    if (_selectedContactPhone != null && _selectedContactName != null) {
-      expenseData['counterpartyName'] = _selectedContactName;
-      expenseData['counterpartyPhone'] = _selectedContactPhone;
-    }
-
-    try {
-      if (isEditMode) {
-        await _firebaseService.updatedExpenseData(
-          userEmail,
-          documentId,
-          expenseData,
-          FirebaseConstants.expenseCollection,
-        );
-      } else {
-        await _firebaseService.addData(
-          userEmail,
-          documentId,
-          expenseData,
-          FirebaseConstants.expenseCollection,
-        );
-      }
-
-      if (!mounted) return;
-      Navigator.of(context).pop(AppConstants.refresh);
-    } on StateError catch (e) {
-      showToast(e.message.toString());
-    } catch (e) {
-      showToast('Failed to save expense. Please try again.');
-    }
-  }
-
-  void checkFormChanged() {
-    final original = widget.expense;
-
-    if (original == null) {
-      setState(() => _isFormChanged = true);
-      return;
-    }
-
-    final isChanged =
-        _amountController.text !=
-                (original[FirebaseConstants.amountField]?.toString() ?? '') ||
-        _expenseController.text !=
-                (original[FirebaseConstants.expenseField] ?? '') ||
-        _selectedTransactionType !=
-                (original[FirebaseConstants.transactionTypeField] ??
-                    AppConstants.transactionTypeWithdraw) ||
-        _selectedBankId !=
-                original[FirebaseConstants.bankIdField] ||
-        _selectedExpenseCategoryId !=
-                original[FirebaseConstants.expenseCategoryField] ||
-        _selectedContactName != original['counterpartyName'] ||
-        _selectedContactPhone != original['counterpartyPhone'];
-
-    setState(() {
-      _isFormChanged = isChanged;
-    });
-  }
-
-  void _handleCsvImport() async {
-    if (_isImporting) return;
-    if (_pickedFile == null || _pickedFile!.path == null) {
-      showToast('Please select a file.');
-      return;
-    }
-  
-    setState(() => _isImporting = true);
-  
-    try {
-      final importer = CsvTransactionImporter();
-  
-      final imported = await importer.importCsv(
-        filePath: _pickedFile!.path!,
-        selectedBankId: _selectedBankId!,
-        expenseCategoryMap: _expenseCategoryMap,
-      );
-  
-      if (imported.isEmpty) {
-        showToast('No valid transactions found.');
-        return;
-      }
-  
-      final confirmed = await _showImportConfirmation(imported.length);
-      if (!confirmed) return;
-  
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null || user.email == null) return;
-  
-      // CLOSE MODAL FIRST
-      if (mounted) {
-        Navigator.of(context).pop(AppConstants.refresh);
-      }
-  
-      // Show start toast
-      showToast('Import in progress...');
-  
-      // Run upload in background
-      _uploadInBackground(user.email!, imported);
-  
-    } catch (e) {
-      showToast(e.toString());
-    } finally {
-      if (mounted) setState(() => _isImporting = false);
-    }
-  }
-
-  Future<void> _uploadInBackground(
-    String userEmail,
-    List<Map<String, dynamic>> imported,
-  ) async {
-    try {
-      // Faster: use Future.wait for parallel writes
-      await Future.wait(
-        imported.map((expense) {
-          return _firebaseService.addData(
-            userEmail,
-            expense[FirebaseConstants.documentIdField],
-            expense,
-            FirebaseConstants.expenseCollection,
-          );
-        }),
-      );
-  
-      showToast('${imported.length} transactions imported successfully');
-    } catch (e) {
-      showToast('Import failed. Please try again.');
-    }
-  }
-
-
-  Future<bool> _showImportConfirmation(int count) async {
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return CommonDialog(
-          title: 'Confirm CSV Import',
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '$count transactions detected.',
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'This will update your salary balance.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Do you want to continue?',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
-          primaryActionText: 'Import',
-          cancelText: 'Cancel',
-          onPrimaryAction: () {
-            Navigator.of(context).pop(true);
-          },
-        );
-      },
-    );
-
-    return result ?? false;
-  }
-
-  Future<void> _pickContact() async {
-    final permission = await Permission.contacts.request();
-    final theme = Theme.of(context);
-
-    if (!permission.isGranted) {
-      showToast('Contacts permission denied');
-      return;
-    }
-
-    final contacts = await FlutterContacts.getContacts(
-      withProperties: true,
-      withPhoto: false,
-    );
-
-    if (!mounted) return;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: theme.scaffoldBackgroundColor,
-      builder: (context) {
-        List<Contact> filtered = contacts;
-        final searchController = TextEditingController();
-
-        return StatefulBuilder(builder: (context, setModalState) {
-          return SizedBox(
-            height: MediaQuery.of(context).size.height * 0.8,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        "Select Contact",
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.close, color: theme.iconTheme.color),
-                        onPressed: () => Navigator.pop(context),
-                      )
-                    ],
-                  ),
-                ),
-
-                // ===== SEARCH FIELD =====
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: TextField(
-                    controller: searchController,
-                    style: theme.textTheme.bodyLarge,
-                    decoration: InputDecoration(
-                      labelText: "Search Contact",
-                      labelStyle: theme.textTheme.labelSmall,
-                      border: const OutlineInputBorder(),
-                      focusedBorder: const OutlineInputBorder(
-                        borderSide: BorderSide(color: AppColors.secondary),
-                      ),
-                    ),
-                    onChanged: (value) {
-                      setModalState(() {
-                        filtered = contacts
-                            .where((c) => c.displayName
-                                .toLowerCase()
-                                .contains(value.toLowerCase()))
-                            .toList();
-                      });
-                    },
-                  ),
-                ),
-
-                // ===== CONTACT LIST =====
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final contact = filtered[index];
-
-                      if (contact.phones.isEmpty) return const SizedBox();
-
-                      final phone = contact.phones.first.number
-                          .replaceAll(RegExp(r'\s+'), '');
-
-                      return ListTile(
-                        title: Text(contact.displayName,
-                            style: theme.textTheme.bodyLarge),
-                        subtitle: Text(phone, style: theme.textTheme.bodySmall),
-                        onTap: () {
-                          setState(() {
-                            _selectedContactName = contact.displayName;
-                            _selectedContactPhone = phone;
-                          });
-
-                          Navigator.pop(context);
-                          checkFormChanged();
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          );
-        });
-      },
-    );
   }
 
   @override
   void dispose() {
-    // CANCEL STREAM SUBSCRIPTION
-    _userBankSub?.cancel();
-
     _amountFocusNode.dispose();
     _expenseFocusNode.dispose();
     _amountController.dispose();
@@ -593,578 +147,934 @@ class FullScreenModalState extends State<FullScreenModal> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  String? _validateAmount(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Enter an amount';
+    final n = num.tryParse(value.trim());
+    if (n == null || n <= 0) return 'Enter a valid amount';
+    return null;
+  }
+
+  String? _validateExpenseTitle(String? value) {
+    if (_selectedExpenseCategory == AppConstants.otherCategory &&
+        (value == null || value.trim().isEmpty)) {
+      return 'Enter a description';
+    }
+    return null;
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2015),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedDate = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _selectedDate.hour,
+          _selectedDate.minute,
+        );
+      });
+    }
+  }
+
+  Future<void> _submitManual() async {
+    if (_isSaving) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    if (_selectedBankId == null || _selectedBankId!.isEmpty) {
+      showToast('Please select a bank account.', isSuccess: false);
+      return;
+    }
+
+    final amount = double.tryParse(_amountController.text.trim());
+    if (amount == null || amount <= 0) {
+      showToast('Please enter a valid amount.', isSuccess: false);
+      return;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || (user.email ?? '').isEmpty) {
+      showToast('User not signed in.', isSuccess: false);
+      return;
+    }
+
+    final title = _expenseController.text.trim().isNotEmpty
+        ? _expenseController.text.trim()
+        : (_selectedExpenseCategory ?? AppConstants.otherCategory);
+
+    final categoryId = _selectedExpenseCategoryId ??
+        _selectedExpenseCategory?.toLowerCase() ??
+        AppConstants.otherCategory.toLowerCase();
+
+    final expenseData = <String, dynamic>{
+      FirebaseConstants.amountField: amount,
+      FirebaseConstants.bankIdField: _selectedBankId,
+      FirebaseConstants.expenseField: title,
+      FirebaseConstants.transactionTypeField: _selectedTransactionType,
+      FirebaseConstants.expenseCategoryField: categoryId,
+      FirebaseConstants.timestampField: _selectedDate,
+      FirebaseConstants.updatedAtField: DateTime.now(),
+    };
+
+    if (_selectedContactPhone != null && _selectedContactName != null) {
+      expenseData[FirebaseConstants.counterpartyNameField] =
+          _selectedContactName;
+      expenseData[FirebaseConstants.counterpartyPhoneField] =
+          _selectedContactPhone;
+    } else if (_isEditMode) {
+      expenseData[FirebaseConstants.counterpartyNameField] = null;
+      expenseData[FirebaseConstants.counterpartyPhoneField] = null;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      await context.read<AppDataProvider>().addOrUpdateExpense(
+            documentId: _isEditMode ? widget.expenseId : null,
+            data: expenseData,
+          );
+      if (!mounted) return;
+      showToast(_isEditMode ? 'Transaction updated' : 'Transaction saved');
+      Navigator.of(context).pop(AppConstants.refresh);
+    } catch (_) {
+      showToast('Failed to save transaction. Please try again.',
+          isSuccess: false);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _pickAndParseStatement() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['csv', 'xlsx', 'xls', 'tsv', 'txt'],
+    );
+    if (result == null || result.files.isEmpty) return;
+
+    final file = result.files.first;
+    setState(() {
+      _pickedFile = file;
+      _importPreview = null;
+      _importError = null;
+    });
+
+    await _parseStatementPreview();
+  }
+
+  Future<void> _parseStatementPreview() async {
+    final path = _pickedFile?.path;
+    if (path == null || _selectedBankId == null) return;
+
+    setState(() {
+      _isParsingPreview = true;
+      _importError = null;
+      _importPreview = null;
+    });
+
+    try {
+      final appData = context.read<AppDataProvider>();
+      final importer = CsvTransactionImporter();
+      final outcome = await importer.importStatement(
+        filePath: path,
+        selectedBankId: _selectedBankId!,
+        expenseCategoryMap: appData.categoryNameToId,
+        existingFingerprints: appData.existingImportFingerprints,
+        bankHint: _selectedStatementFormat,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _importPreview = outcome;
+        if (outcome.transactions.isEmpty && outcome.duplicateCount == 0) {
+          _importError = 'No valid transactions found in this file.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _importError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _isParsingPreview = false);
+    }
+  }
+
+  Future<void> _commitStatementImport() async {
+    if (_isSaving) return;
+    final preview = _importPreview;
+    if (preview == null || preview.transactions.isEmpty) {
+      showToast('No new transactions to import.', isSuccess: false);
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final appData = context.read<AppDataProvider>();
+      await appData.importExpensesBatch(preview.transactions);
+
+      if (!mounted) return;
+      final dupNote = preview.duplicateCount > 0
+          ? ' (${preview.duplicateCount} duplicates skipped)'
+          : '';
+      showToast(
+        '${preview.transactions.length} transactions imported$dupNote',
+      );
+      Navigator.of(context).pop(AppConstants.refresh);
+    } catch (_) {
+      showToast('Import failed. Please try again.', isSuccess: false);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _pickContact() async {
+    final permission = await Permission.contacts.request();
+    if (!mounted) return;
+
+    if (!permission.isGranted) {
+      showToast('Contacts permission denied', isSuccess: false);
+      return;
+    }
+
+    final contacts = await FlutterContacts.getContacts(
+      withProperties: true,
+      withPhoto: false,
+    );
+    if (!mounted) return;
+
     final theme = Theme.of(context);
-    final customTheme = theme.extension<AppThemeExtension>();
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        child: Container(
-          width: double.infinity,
-          color: customTheme?.modalBackgroundColor ?? Colors.white,
-          child: Form(
-            key: _formKey,
-            child: Column(
-              children: [
-                // Close Button
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        "Add Expense",
-                        style: theme.textTheme.displayLarge,
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          FontAwesomeIcons.xmark,
-                          color: theme.iconTheme.color,
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      builder: (sheetCtx) {
+        List<Contact> filtered = contacts;
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return SizedBox(
+              height: MediaQuery.of(context).size.height * 0.78,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Select Contact', style: theme.textTheme.titleLarge),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(sheetCtx),
                         ),
-                        onPressed: () {
-                          Navigator.of(context).pop(AppConstants.refresh);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                // Content of the Popup
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.only(
-                      left: 16.0,
-                      right: 16.0,
-                      bottom: MediaQuery.of(context).viewInsets.bottom + 16.0,
+                      ],
                     ),
-                    child: StreamBuilder<Map<String, dynamic>>(
-                      stream: _bankDataStream,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState ==
-                            ConnectionState.waiting) {
-                          return const Center(
-                              child: CircularProgressIndicator(
-                            color: AppColors.secondaryGreen,
-                          ));
-                        } else if (snapshot.hasError) {
-                          return Center(
-                              child: Text("An Error Occurred",
-                                  style: theme.textTheme.bodyLarge));
-                        } else if (!snapshot.hasData ||
-                            snapshot.data!.isEmpty) {
-                          return Center(
-                              child: Text(
-                            "No bank data available.",
-                            style: theme.textTheme.bodyLarge,
-                          ));
-                        } else {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (!_isEditMode)
-                                Center(
-                                  child: ToggleSwitch(
-                                    minWidth: 100.0,
-                                    cornerRadius: 20.0,
-                                    activeBgColors: [
-                                      [customTheme!.toggleButtonFillColor],
-                                      [customTheme.toggleButtonFillColor],
-                                    ],
-                                    activeFgColor:
-                                        customTheme.toggleButtonSelectedColor,
-                                    inactiveBgColor:
-                                        customTheme.toggleButtonBackgroundColor,
-                                    inactiveFgColor:
-                                        customTheme.toggleButtonTextColor,
-                                    initialLabelIndex: _entryModeIndex,
-                                    totalSwitches: 2,
-                                    labels: const [
-                                      AppConstants.manualToggle,
-                                      AppConstants.csvToggle
-                                    ],
-                                    radiusStyle: true,
-                                    onToggle: (index) {
-                                      setState(() {
-                                        _entryModeIndex = index!;
-                                      });
-                                    },
-                                  ),
-                                ),
-                              const SizedBox(height: 20),
-                              if (_entryModeIndex == 0) ...[
-                                TextFormField(
-                                  controller: _amountController,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                          decimal: true),
-                                  maxLength: 10,
-                                  focusNode: _amountFocusNode,
-                                  decoration: InputDecoration(
-                                    labelText: 'Amount',
-                                    labelStyle: TextStyle(
-                                        color:
-                                            theme.textTheme.bodyLarge?.color),
-                                    suffixIcon: Icon(
-                                      FontAwesomeIcons.indianRupeeSign,
-                                      color: _isAmountValid
-                                          ? _amountFocusNode.hasFocus
-                                              ? AppColors
-                                                  .secondary // Color when focused
-                                              : theme.iconTheme
-                                                  .color // Color when not focused
-                                          : Colors
-                                              .red, // Color when validation fails
-                                    ),
-                                    border: const OutlineInputBorder(),
-                                    focusedBorder: const OutlineInputBorder(
-                                      borderSide: BorderSide(
-                                          color: AppColors.secondary),
-                                    ),
-                                  ),
-                                  cursorColor: AppColors.secondary,
-                                  onChanged: (value) {
-                                    checkFormChanged();
-                                  },
-                                  validator: _validateAmount,
-                                ),
-                                const SizedBox(height: 20),
-                                DropdownButtonFormField<String>(
-                                  dropdownColor: theme.scaffoldBackgroundColor,
-                                  icon: Icon(
-                                    FontAwesomeIcons.moneyBillTrendUp,
-                                    color: theme.iconTheme.color,
-                                  ),
-                                  initialValue: _selectedExpenseCategory,
-                                  items:
-                                      _expenseCategoryNames.map((String name) {
-                                    return DropdownMenuItem<String>(
-                                      value: name,
-                                      child: Text(name,
-                                          style: theme.textTheme.bodyLarge),
-                                    );
-                                  }).toList(),
-                                  onChanged: (selectedName) {
-                                    setState(() {
-                                      _selectedExpenseCategory = selectedName!;
-                                      _selectedExpenseCategoryId =
-                                          _expenseCategoryMap[selectedName];
-
-                                      if (_selectedExpenseCategory !=
-                                          AppConstants.otherCategory) {
-                                        _expenseController.text =
-                                            _selectedExpenseCategory!;
-                                      }
-
-                                      if (selectedName ==
-                                          AppConstants.salaryCategory) {
-                                        // Force deposit
-                                        _selectedTransactionType =
-                                            AppConstants.transactionTypeDeposit;
-
-                                        // CLEAR CONTACT SELECTION (salary should not have counterparty)
-                                        _selectedContactName = null;
-                                        _selectedContactPhone = null;
-                                      } else {
-                                        _selectedTransactionType = AppConstants
-                                            .transactionTypeWithdraw;
-                                      }
-                                    });
-                                    checkFormChanged();
-                                  },
-                                  decoration: InputDecoration(
-                                      labelText: 'Expense Category',
-                                      labelStyle: theme.textTheme.labelSmall,
-                                      border: const OutlineInputBorder(),
-                                      focusedBorder: const OutlineInputBorder(
-                                        borderSide: BorderSide(
-                                            color: AppColors.secondary),
-                                      )),
-                                ),
-                                const SizedBox(height: 30),
-                                TextFormField(
-                                  controller: _expenseController,
-                                  maxLength: 15,
-                                  focusNode: _expenseFocusNode,
-                                  decoration: InputDecoration(
-                                    labelText: 'Expense Type',
-                                    labelStyle: TextStyle(
-                                        color:
-                                            theme.textTheme.bodyLarge?.color),
-                                    suffixIcon: Icon(
-                                      FontAwesomeIcons.receipt,
-                                      color: _isExpenseTypeValid
-                                          ? _expenseFocusNode.hasFocus
-                                              ? AppColors.secondary
-                                              : theme.iconTheme.color
-                                          : Colors.red,
-                                    ),
-                                    border: const OutlineInputBorder(),
-                                    focusedBorder: const OutlineInputBorder(
-                                      borderSide: BorderSide(
-                                          color: AppColors.secondary),
-                                    ),
-                                  ),
-                                  cursorColor: AppColors.secondary,
-                                  onChanged: (value) {
-                                    _formKey.currentState?.validate();
-                                    _updateValidationState();
-                                    checkFormChanged();
-                                  },
-                                  validator: _validateExpenseType,
-                                ),
-                                const SizedBox(height: 20),
-                                DropdownButtonFormField<String>(
-                                  dropdownColor: theme.scaffoldBackgroundColor,
-                                  icon: Icon(
-                                    FontAwesomeIcons.moneyBillTransfer,
-                                    color: _isSalaryCategorySelected
-                                        ? Colors.grey
-                                        : theme.iconTheme.color,
-                                  ),
-                                  initialValue: _selectedTransactionType,
-                                  items: _transactionTypes.map((String type) {
-                                    return DropdownMenuItem<String>(
-                                      value: type,
-                                      child: Text(
-                                        type,
-                                        style: _isSalaryCategorySelected
-                                            ? theme.textTheme.bodyLarge
-                                                ?.copyWith(color: Colors.grey)
-                                            : theme.textTheme.bodyLarge,
-                                      ),
-                                    );
-                                  }).toList(),
-
-                                  // Disable editing if Salary category selected
-                                  onChanged: _isSalaryCategorySelected
-                                      ? null
-                                      : (newValue) {
-                                          setState(() {
-                                            _selectedTransactionType =
-                                                newValue!;
-                                          });
-                                          checkFormChanged();
-                                        },
-                                  decoration: InputDecoration(
-                                    labelText: 'Transaction Type',
-                                    labelStyle: _isSalaryCategorySelected
-                                        ? theme.textTheme.labelSmall
-                                            ?.copyWith(color: Colors.grey)
-                                        : theme.textTheme.labelSmall,
-                                    border: const OutlineInputBorder(),
-                                    focusedBorder: const OutlineInputBorder(
-                                      borderSide: BorderSide(
-                                          color: AppColors.secondary),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "Select Contact (Optional)",
-                                      style: _isSalaryCategorySelected
-                                          ? theme.textTheme.labelSmall
-                                              ?.copyWith(color: Colors.grey)
-                                          : theme.textTheme.labelSmall,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    if (_selectedContactName == null)
-                                      OutlinedButton.icon(
-                                        onPressed: _isSalaryCategorySelected
-                                            ? null
-                                            : _pickContact,
-                                        icon: Icon(
-                                          Icons.person_add,
-                                          color: _isSalaryCategorySelected
-                                              ? Colors.grey
-                                              : AppColors.secondaryGreen,
-                                        ),
-                                        label: Text(
-                                          "Choose Contact",
-                                          style: theme.textTheme.bodyLarge!
-                                              .copyWith(
-                                            color: _isSalaryCategorySelected
-                                                ? Colors.grey
-                                                : AppColors.secondaryGreen,
-                                          ),
-                                        ),
-                                      )
-                                    else
-                                      Opacity(
-                                        opacity:
-                                            _isSalaryCategorySelected ? 0.5 : 1,
-                                        child: Container(
-                                          padding: const EdgeInsets.all(12),
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                              color: _isSalaryCategorySelected
-                                                  ? Colors.grey
-                                                  : AppColors.secondaryGreen,
-                                            ),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    _selectedContactName!,
-                                                    style: theme
-                                                        .textTheme.bodyLarge,
-                                                  ),
-                                                  Text(
-                                                    _selectedContactPhone!,
-                                                    style: theme
-                                                        .textTheme.bodySmall,
-                                                  ),
-                                                ],
-                                              ),
-                                              if (!_isSalaryCategorySelected)
-                                                IconButton(
-                                                  icon: const Icon(Icons.close),
-                                                  onPressed: () {
-                                                    setState(() {
-                                                      _selectedContactName =
-                                                          null;
-                                                      _selectedContactPhone =
-                                                          null;
-                                                    });
-                                                    checkFormChanged();
-                                                  },
-                                                )
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                              if (_entryModeIndex == 1)
-                                GestureDetector(
-                                  onTap: () async {
-                                    final result =
-                                        await FilePicker.platform.pickFiles(
-                                      type: FileType.custom,
-                                      allowedExtensions: ['csv', 'xls', 'xlsx'],
-                                    );
-
-                                    if (result != null) {
-                                      setState(() {
-                                        _pickedFile = result.files.first;
-                                      });
-                                    }
-                                  },
-                                  child: SizedBox(
-                                      width: double.infinity,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(20),
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(16),
-                                          border: Border.all(
-                                              color: AppColors.secondaryGreen),
-                                        ),
-                                        child: _pickedFile == null
-                                            ? Column(
-                                                children: [
-                                                  const Icon(
-                                                      FontAwesomeIcons.fileCsv,
-                                                      size: 40),
-                                                  const SizedBox(height: 10),
-                                                  Text(
-                                                    "Tap to select CSV",
-                                                    style: theme
-                                                        .textTheme.bodySmall,
-                                                  ),
-                                                ],
-                                              )
-                                            : Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment
-                                                        .spaceBetween,
-                                                children: [
-                                                  Row(
-                                                    children: [
-                                                      const Icon(
-                                                          FontAwesomeIcons
-                                                              .fileCsv),
-                                                      const SizedBox(width: 10),
-                                                      SizedBox(
-                                                        width: 150,
-                                                        child: Text(
-                                                          _pickedFile!.name,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: theme.textTheme.bodyLarge,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  IconButton(
-                                                    icon:
-                                                        const Icon(Icons.close),
-                                                    onPressed: () {
-                                                      setState(() {
-                                                        _pickedFile = null;
-                                                      });
-                                                    },
-                                                  )
-                                                ],
-                                              ),
-                                      )),
-                                ),
-                              const SizedBox(height: 20),
-                              Wrap(
-                                spacing: 8.0,
-                                runSpacing: 4.0,
-                                children: userBanks
-                                    .map<Widget>((entry) => ChoiceChip(
-                                          showCheckmark: false,
-                                          avatar: Image.network(entry[
-                                              FirebaseConstants.imageField]),
-                                          label: Text(entry[
-                                              FirebaseConstants.nameField]),
-                                          labelStyle: TextStyle(
-                                            color: _selectedBankId ==
-                                                    entry[FirebaseConstants
-                                                        .primaryIdField]
-                                                ? Colors.white
-                                                : theme
-                                                    .textTheme.bodyLarge!.color,
-                                          ),
-                                          selectedColor: AppColors.secondary,
-                                          backgroundColor:
-                                              customTheme!.chipBackgroundColor,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(50.0),
-                                          ),
-                                          selected: _selectedBankId ==
-                                              entry[FirebaseConstants
-                                                  .primaryIdField], // Compare document ID
-                                          onSelected: (selected) {
-                                            setState(() {
-                                              _selectedBankId = selected
-                                                  ? entry[FirebaseConstants
-                                                      .primaryIdField]
-                                                  // Store document ID
-                                                  : null;
-                                            });
-                                            checkFormChanged();
-                                          },
-                                        ))
-                                    .toList(),
-                              )
-                            ],
-                          );
-                        }
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        labelText: 'Search Contact',
+                        prefixIcon: Icon(Icons.search_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) {
+                        final q = value.toLowerCase();
+                        setModalState(() {
+                          filtered = contacts
+                              .where((c) =>
+                                  c.displayName.toLowerCase().contains(q))
+                              .toList();
+                        });
                       },
                     ),
                   ),
-                ),
-                // Save Button
-                SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Builder(
-                      builder: (context) {
-                        final isEnabled = _isEditMode
-                          ? (_isCurrentFormValid && _isFormChanged)
-                          : (_entryModeIndex == 0
-                              ? (_isCurrentFormValid && _isFormChanged)
-                              : _isCsvValid);
-
-                        return ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.secondaryGreen,
-                            foregroundColor: AppColors.white,
-                            disabledBackgroundColor:
-                                AppColors.secondaryGreen.withValues(alpha: 0.6),
-                            disabledForegroundColor: AppColors.white,
-                          ),
-                          onPressed: isEnabled
-                              ? (_entryModeIndex == 0
-                                  ? _submit
-                                  : _handleCsvImport)
-                              : null,
-                          child: Text(
-                            _entryModeIndex == 0 ? 'Save' : 'Import CSV',
-                            style: TextStyle(
-                              fontSize: theme.textTheme.bodyLarge!.fontSize,
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final contact = filtered[index];
+                        if (contact.phones.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        final phone = contact.phones.first.number
+                            .replaceAll(RegExp(r'\s+'), '');
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor:
+                                AppColors.secondaryGreen.withValues(alpha: 0.14),
+                            child: Text(
+                              contact.displayName.isNotEmpty
+                                  ? contact.displayName[0].toUpperCase()
+                                  : '?',
+                              style: const TextStyle(
+                                color: AppColors.secondaryGreen,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
+                          title: Text(contact.displayName,
+                              style: theme.textTheme.bodyLarge),
+                          subtitle:
+                              Text(phone, style: theme.textTheme.bodySmall),
+                          onTap: () {
+                            setState(() {
+                              _selectedContactName = contact.displayName;
+                              _selectedContactPhone = phone;
+                            });
+                            Navigator.pop(sheetCtx);
+                          },
                         );
                       },
                     ),
                   ),
-                ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
-                const SizedBox(
-                  height: 10,
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final custom = theme.extension<AppThemeExtension>();
+    final appData = context.watch<AppDataProvider>();
+    final userBanks = appData.userBanks;
+    final categories = appData.categoryNames;
+
+    final safeCategoryValue =
+        categories.contains(_selectedExpenseCategory) ? _selectedExpenseCategory : null;
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text(
+          _isEditMode ? 'Edit Transaction' : 'New Transaction',
+          style: theme.textTheme.titleLarge,
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (!_isEditMode)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: CurvedToggleButton(
+                  selectedIndex: _entryModeIndex,
+                  labels: const [
+                    AppConstants.manualToggle,
+                    AppConstants.csvToggle,
+                  ],
+                  onChanged: (idx) {
+                    setState(() => _entryModeIndex = idx);
+                  },
                 ),
-              ],
+              ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  4,
+                  16,
+                  MediaQuery.of(context).viewInsets.bottom + 20,
+                ),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_entryModeIndex == 0)
+                        _buildManualFields(
+                          theme,
+                          custom,
+                          categories,
+                          safeCategoryValue,
+                        )
+                      else
+                        _buildImportFields(theme, custom),
+
+                      const SizedBox(height: 20),
+                      Text('Bank Account', style: theme.textTheme.labelSmall),
+                      const SizedBox(height: 8),
+                      if (userBanks.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: custom?.cardBackgroundColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: custom?.cardBorderColor ?? Colors.grey,
+                            ),
+                          ),
+                          child: Text(
+                            'No bank account found. Please add a bank from the Banks tab first.',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: userBanks.map((bank) {
+                            final isSelected = _selectedBankId == bank.bankId;
+                            return ChoiceChip(
+                              showCheckmark: false,
+                              avatar: BankBadge(
+                                bankName: bank.name,
+                                size: 24,
+                                onDarkSurface: isSelected,
+                              ),
+                              label: Text(bank.name),
+                              labelStyle: TextStyle(
+                                color: isSelected
+                                    ? Colors.white
+                                    : theme.textTheme.bodyLarge?.color,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                              ),
+                              selectedColor: AppColors.secondaryGreen,
+                              backgroundColor: custom?.chipBackgroundColor,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              selected: isSelected,
+                              onSelected: (selected) {
+                                setState(() {
+                                  _selectedBankId = selected ? bank.bankId : null;
+                                });
+                                if (_entryModeIndex == 1 && _pickedFile != null) {
+                                  _parseStatementPreview();
+                                }
+                              },
+                            );
+                          }).toList(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.secondaryGreen,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: _isSaving
+                      ? null
+                      : (_entryModeIndex == 0
+                          ? (_isManualFormValid ? _submitManual : null)
+                          : (_importPreview != null &&
+                                  _importPreview!.transactions.isNotEmpty
+                              ? _commitStatementImport
+                              : null)),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          _entryModeIndex == 0
+                              ? (_isEditMode ? 'Update Transaction' : 'Save Transaction')
+                              : (_importPreview != null &&
+                                      _importPreview!.transactions.isNotEmpty
+                                  ? 'Import ${_importPreview!.transactions.length} Transactions'
+                                  : 'Select Statement to Import'),
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildManualFields(
+    ThemeData theme,
+    AppThemeExtension? custom,
+    List<String> categories,
+    String? safeCategoryValue,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextFormField(
+          controller: _amountController,
+          focusNode: _amountFocusNode,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          maxLength: 10,
+          style: theme.textTheme.displayMedium,
+          decoration: const InputDecoration(
+            labelText: 'Amount',
+            prefixText: '₹ ',
+            counterText: '',
+            border: OutlineInputBorder(),
+            focusedBorder: OutlineInputBorder(
+              borderSide: BorderSide(color: AppColors.secondaryGreen, width: 1.5),
             ),
           ),
+          validator: _validateAmount,
+          onChanged: (_) => setState(() {}),
         ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('cat_$safeCategoryValue'),
+                initialValue: safeCategoryValue,
+                dropdownColor: theme.dialogTheme.backgroundColor,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Category',
+                  border: OutlineInputBorder(),
+                ),
+                items: categories.map((name) {
+                  return DropdownMenuItem<String>(
+                    value: name,
+                    child: Row(
+                      children: [
+                        CategoryIconBadge(categoryName: name, size: 24),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            name,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (selectedName) {
+                  if (selectedName == null) return;
+                  final appData = context.read<AppDataProvider>();
+                  setState(() {
+                    _selectedExpenseCategory = selectedName;
+                    _selectedExpenseCategoryId =
+                        appData.categoryNameToId[selectedName];
+
+                    if (selectedName != AppConstants.otherCategory) {
+                      _expenseController.text = selectedName;
+                    } else if (_expenseController.text.isEmpty ||
+                        categories.contains(_expenseController.text)) {
+                      _expenseController.clear();
+                    }
+
+                    if (selectedName.toLowerCase() ==
+                        AppConstants.salaryCategory.toLowerCase()) {
+                      _selectedTransactionType =
+                          AppConstants.transactionTypeDeposit;
+                      _selectedContactName = null;
+                      _selectedContactPhone = null;
+                    }
+                  });
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('type_$_selectedTransactionType'),
+                initialValue: _selectedTransactionType,
+                dropdownColor: theme.dialogTheme.backgroundColor,
+                decoration: const InputDecoration(
+                  labelText: 'Type',
+                  border: OutlineInputBorder(),
+                ),
+                items: _transactionTypes.map((type) {
+                  return DropdownMenuItem<String>(
+                    value: type,
+                    child: Text(type, style: theme.textTheme.bodyMedium),
+                  );
+                }).toList(),
+                onChanged: _isSalaryCategorySelected
+                    ? null
+                    : (val) {
+                        if (val != null) {
+                          setState(() => _selectedTransactionType = val);
+                        }
+                      },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _expenseController,
+          focusNode: _expenseFocusNode,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            labelText: 'Title / Particulars',
+            counterText: '',
+            border: OutlineInputBorder(),
+            focusedBorder: OutlineInputBorder(
+              borderSide: BorderSide(color: AppColors.secondaryGreen, width: 1.5),
+            ),
+          ),
+          validator: _validateExpenseTitle,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _pickDate,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.calendar_today_rounded, size: 18),
+                label: Text(
+                  DateFormat('dd MMM yyyy').format(_selectedDate),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _isSalaryCategorySelected ? null : _pickContact,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.person_outline_rounded, size: 18),
+                label: Text(
+                  _selectedContactName ?? 'Add Contact',
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_selectedContactName != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Chip(
+              label: Text('$_selectedContactName (${_selectedContactPhone ?? ''})'),
+              onDeleted: () {
+                setState(() {
+                  _selectedContactName = null;
+                  _selectedContactPhone = null;
+                });
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildImportFields(ThemeData theme, AppThemeExtension? custom) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Statement Bank Format', style: theme.textTheme.labelSmall),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<BankStatementFormat>(
+          initialValue: _selectedStatementFormat,
+          dropdownColor: theme.dialogTheme.backgroundColor,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          ),
+          items: BankStatementFormat.values.map((fmt) {
+            return DropdownMenuItem(
+              value: fmt,
+              child: Text(fmt.label, style: theme.textTheme.bodyMedium),
+            );
+          }).toList(),
+          onChanged: (fmt) {
+            if (fmt == null) return;
+            setState(() => _selectedStatementFormat = fmt);
+            if (_pickedFile != null) _parseStatementPreview();
+          },
+        ),
+        const SizedBox(height: 14),
+        InkWell(
+          onTap: _pickAndParseStatement,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: custom?.cardBackgroundColor,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.secondaryGreen.withValues(alpha: 0.6),
+                width: 1.2,
+              ),
+            ),
+            child: _pickedFile == null
+                ? Column(
+                    children: [
+                      const Icon(
+                        Icons.upload_file_rounded,
+                        size: 36,
+                        color: AppColors.secondaryGreen,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Select Bank Statement (CSV or Excel .xlsx / .xls)',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyLarge
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Supports HDFC, ICICI, Federal, Kotak, SBI, Canara, Axis & more',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      const Icon(
+                        Icons.table_chart_rounded,
+                        color: AppColors.secondaryGreen,
+                        size: 28,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _pickedFile!.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              'Tap to choose a different file',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          setState(() {
+                            _pickedFile = null;
+                            _importPreview = null;
+                            _importError = null;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+        if (_isParsingPreview)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 18),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        if (_importError != null)
+          Container(
+            margin: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.danger.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+            ),
+            child: Text(
+              _importError!,
+              style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.danger),
+            ),
+          ),
+        if (_importPreview != null) _buildImportPreviewCard(theme, custom, _importPreview!),
+      ],
+    );
+  }
+
+  Widget _buildImportPreviewCard(
+    ThemeData theme,
+    AppThemeExtension? custom,
+    StatementImportOutcome preview,
+  ) {
+    final inr = NumberFormat.currency(
+      locale: AppConstants.englishIndiaLocale,
+      symbol: AppConstants.rupeesSymbol,
+      decimalDigits: 0,
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: custom?.cardBackgroundColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: custom?.cardBorderColor ?? Colors.grey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Detected: ${preview.detectedBankFormat}',
+                style: theme.textTheme.bodyLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.secondaryGreen.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${preview.transactions.length} new',
+                  style: const TextStyle(
+                    color: AppColors.secondaryGreen,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Debit: ${inr.format(preview.totalDebit)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  'Credit: ${inr.format(preview.totalCredit)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.secondaryGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (preview.duplicateCount > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${preview.duplicateCount} already-imported transactions skipped automatically.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+          if (preview.transactions.isNotEmpty) ...[
+            const Divider(height: 18),
+            ...preview.transactions.take(4).map((tx) {
+              final amt = (tx[FirebaseConstants.amountField] as double?) ?? 0;
+              final isCr = tx[FirebaseConstants.transactionTypeField] ==
+                  AppConstants.transactionTypeDeposit;
+              final dt = tx[FirebaseConstants.timestampField] as DateTime;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Text(
+                      DateFormat('dd/MM').format(dt),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tx[FirebaseConstants.expenseField]?.toString() ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                    Text(
+                      '${isCr ? '+' : '-'}${inr.format(amt)}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isCr ? AppColors.secondaryGreen : AppColors.danger,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
       ),
     );
   }
 }
 
-Future<String> openFullScreenModal(BuildContext context, String? expenseId,
-    Map<String, dynamic>? expense) async {
-  final result = await Navigator.of(context).push(PageRouteBuilder(
-    pageBuilder: (context, animation, secondaryAnimation) {
-      const begin = Offset(0, 1); // Start from bottom
-      const end = Offset.zero; // End at the top
-      const curve = Curves.easeIn;
-
-      var tween = Tween<Offset>(begin: begin, end: end);
-      var curvedAnimation = CurvedAnimation(
-        parent: animation,
-        curve: curve,
-      );
-
-      var offsetAnimation = tween.animate(curvedAnimation);
-
-      return SlideTransition(
-        position: offsetAnimation,
-        child: FullScreenModal(expense: expense, expenseId: expenseId),
-      );
-    },
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      const begin = Offset(0, 1); // Start from bottom
-      const end = Offset.zero; // End at the top
-      const curve = Curves.easeOut;
-
-      var tween = Tween<Offset>(begin: begin, end: end);
-      var curvedAnimation = CurvedAnimation(
-        parent: animation,
-        curve: curve,
-      );
-
-      var offsetAnimation = tween.animate(curvedAnimation);
-
-      return SlideTransition(
-        position: offsetAnimation,
-        child: child,
-      );
-    },
-    transitionDuration:
-        const Duration(milliseconds: 800), // Duration of the transition
-    reverseTransitionDuration:
-        const Duration(milliseconds: 800), // Duration of the reverse transition
-  ));
+Future<String> openFullScreenModal(
+  BuildContext context,
+  String? expenseId,
+  Map<String, dynamic>? expense,
+) async {
+  final result = await Navigator.of(context).push(
+    PageRouteBuilder(
+      pageBuilder: (context, animation, secondaryAnimation) {
+        return FullScreenModal(expense: expense, expenseId: expenseId);
+      },
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        const begin = Offset(0, 1);
+        const end = Offset.zero;
+        final tween = Tween(begin: begin, end: end)
+            .chain(CurveTween(curve: Curves.easeOutCubic));
+        return SlideTransition(
+          position: animation.drive(tween),
+          child: child,
+        );
+      },
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+    ),
+  );
 
   return result ?? '';
 }

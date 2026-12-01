@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/ui/components/main_screen.dart';
+import 'package:mac_track/ui/theme.dart';
 import 'sign.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -17,25 +18,18 @@ class SplashScreenState extends State<SplashScreen> {
     _checkSignInStatus();
   }
 
-  _checkSignInStatus() async {
-    await Future.delayed(
-        const Duration(milliseconds: 3000)); // Delay for 3 seconds
+  Future<void> _checkSignInStatus() async {
+    await Future.delayed(const Duration(milliseconds: 600));
 
-    User? user = FirebaseAuth.instance.currentUser;
-    if (mounted) {
-      // Check if the widget is still in the widget tree
-      if (user != null) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const MainScreen()),
-        );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => SignInPage()),
-        );
-      }
-    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => user != null ? const MainScreen() : const SignInPage(),
+      ),
+    );
   }
 
   @override
@@ -44,7 +38,12 @@ class SplashScreenState extends State<SplashScreen> {
       body: Center(
         child: Image.asset(
           'assets/logo/logo-icon.png',
-          width: 200,
+          width: 140,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.account_balance_wallet_rounded,
+            size: 64,
+            color: AppColors.secondaryGreen,
+          ),
         ),
       ),
     );

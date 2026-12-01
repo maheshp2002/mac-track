@@ -1,269 +1,254 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/ui/theme.dart';
 
-class ExpenseGraph extends StatefulWidget {
-  const ExpenseGraph({super.key});
+class ChartBucket {
+  final String label;
+  final double expense;
+  final double income;
 
-  @override
-  State<ExpenseGraph> createState() => _ExpenseGraphState();
+  const ChartBucket({
+    required this.label,
+    required this.expense,
+    required this.income,
+  });
 }
 
-class _ExpenseGraphState extends State<ExpenseGraph> {
-  List<Color> gradientColors = [
-    AppColors.primaryGreen,
-    AppColors.secondaryGreen
-  ];
+class ExpenseGraph extends StatelessWidget {
+  final List<ExpenseItem> expenses;
+  final int periodIndex; // 0 = Weekly, 1 = Monthly, 2 = Yearly
 
-  bool showAvg = false;
+  const ExpenseGraph({
+    super.key,
+    required this.expenses,
+    required this.periodIndex,
+  });
+
+  List<ChartBucket> _buildBuckets() {
+    final now = DateTime.now();
+
+    if (periodIndex == 0) {
+      // Last 7 days
+      final buckets = <ChartBucket>[];
+      for (int i = 6; i >= 0; i--) {
+        final day = DateTime(now.year, now.month, now.day)
+            .subtract(Duration(days: i));
+        double exp = 0;
+        double inc = 0;
+        for (final tx in expenses) {
+          if (tx.timestamp.year == day.year &&
+              tx.timestamp.month == day.month &&
+              tx.timestamp.day == day.day) {
+            if (tx.isDeposit) {
+              inc += tx.amount;
+            } else {
+              exp += tx.amount;
+            }
+          }
+        }
+        buckets.add(ChartBucket(
+          label: DateFormat('E').format(day).substring(0, 2),
+          expense: exp,
+          income: inc,
+        ));
+      }
+      return buckets;
+    }
+
+    if (periodIndex == 1) {
+      // Last 6 months
+      final buckets = <ChartBucket>[];
+      for (int i = 5; i >= 0; i--) {
+        final mDate = DateTime(now.year, now.month - i, 1);
+        double exp = 0;
+        double inc = 0;
+        for (final tx in expenses) {
+          if (tx.timestamp.year == mDate.year &&
+              tx.timestamp.month == mDate.month) {
+            if (tx.isDeposit) {
+              inc += tx.amount;
+            } else {
+              exp += tx.amount;
+            }
+          }
+        }
+        buckets.add(ChartBucket(
+          label: DateFormat('MMM').format(mDate),
+          expense: exp,
+          income: inc,
+        ));
+      }
+      return buckets;
+    }
+
+    // Yearly: last 5 years
+    final buckets = <ChartBucket>[];
+    for (int i = 4; i >= 0; i--) {
+      final year = now.year - i;
+      double exp = 0;
+      double inc = 0;
+      for (final tx in expenses) {
+        if (tx.timestamp.year == year) {
+          if (tx.isDeposit) {
+            inc += tx.amount;
+          } else {
+            exp += tx.amount;
+          }
+        }
+      }
+      buckets.add(ChartBucket(
+        label: year.toString(),
+        expense: exp,
+        income: inc,
+      ));
+    }
+    return buckets;
+  }
+
+  String _compactAxis(double value) {
+    if (value >= 100000) return '${(value / 100000).toStringAsFixed(1)}L';
+    if (value >= 1000) return '${(value / 1000).toStringAsFixed(0)}k';
+    return value.toStringAsFixed(0);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: <Widget>[
-        AspectRatio(
-          aspectRatio: 1.70,
-          child: Padding(
-            padding: const EdgeInsets.only(
-              top: 24,
-              bottom: 12,
-            ),
-            child: LineChart(
-              showAvg ? avgData() : mainData(),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget bottomTitleWidgets(double value, TitleMeta meta) {
     final theme = Theme.of(context);
+    final custom = theme.extension<AppThemeExtension>();
+    final buckets = _buildBuckets();
 
-    Widget text;
-    switch (value.toInt()) {
-      case 2:
-        text = Text('MAR', style: theme.textTheme.labelSmall);
-        break;
-      case 5:
-        text = Text('JUN', style: theme.textTheme.labelSmall);
-        break;
-      case 8:
-        text = Text('SEP', style: theme.textTheme.labelSmall);
-        break;
-      default:
-        text = Text('', style: theme.textTheme.labelSmall);
-        break;
+    double maxVal = 0;
+    for (final b in buckets) {
+      maxVal = math.max(maxVal, math.max(b.expense, b.income));
     }
+    if (maxVal <= 0) maxVal = 1000;
+    final yMax = maxVal * 1.2;
 
-    return SideTitleWidget(
-      axisSide: meta.axisSide,
-      child: text,
+    final expenseSpots = List.generate(
+      buckets.length,
+      (i) => FlSpot(i.toDouble(), buckets[i].expense),
     );
-  }
+    final incomeSpots = List.generate(
+      buckets.length,
+      (i) => FlSpot(i.toDouble(), buckets[i].income),
+    );
 
-  Widget leftTitleWidgets(double value, TitleMeta meta) {
-    final theme = Theme.of(context);
-
-    String text;
-    switch (value.toInt()) {
-      case 1:
-        text = '10K';
-        break;
-      case 3:
-        text = '30k';
-        break;
-      case 5:
-        text = '50k';
-        break;
-      default:
-        return Container();
-    }
-
-    return Text(text,
-        style: theme.textTheme.labelSmall, textAlign: TextAlign.left);
-  }
-
-  LineChartData mainData() {
-    return LineChartData(
-      gridData: FlGridData(
-        show: true,
-        drawVerticalLine: true,
-        horizontalInterval: 1,
-        verticalInterval: 1,
-        getDrawingHorizontalLine: (value) {
-          return const FlLine(
-            color: AppColors.transparent,
-            strokeWidth: 1,
-          );
-        },
-        getDrawingVerticalLine: (value) {
-          return const FlLine(
-            color: AppColors.transparent,
-            strokeWidth: 1,
-          );
-        },
-      ),
-      titlesData: FlTitlesData(
-        show: true,
-        rightTitles: const AxisTitles(
-          sideTitles: SideTitles(showTitles: false),
-        ),
-        topTitles: const AxisTitles(
-          sideTitles: SideTitles(showTitles: false),
-        ),
-        bottomTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            reservedSize: 30,
-            interval: 1,
-            getTitlesWidget: bottomTitleWidgets,
-          ),
-        ),
-        leftTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            interval: 1,
-            getTitlesWidget: leftTitleWidgets,
-            reservedSize: 42,
-          ),
-        ),
-      ),
-      borderData: FlBorderData(
-        show: true,
-        border: Border.all(color: const Color(0xff37434d)),
-      ),
-      minX: 0,
-      maxX: 11,
-      minY: 0,
-      maxY: 6,
-      lineBarsData: [
-        LineChartBarData(
-          spots: const [
-            FlSpot(0, 3),
-            FlSpot(2.6, 2),
-            FlSpot(4.9, 5),
-            FlSpot(6.8, 3.1),
-            FlSpot(8, 4),
-            FlSpot(9.5, 3),
-            FlSpot(11, 4),
-          ],
-          isCurved: true,
-          gradient: LinearGradient(
-            colors: gradientColors,
-          ),
-          barWidth: 5,
-          isStrokeCapRound: true,
-          dotData: const FlDotData(
-            show: false,
-          ),
-          belowBarData: BarAreaData(
-            show: true,
-            gradient: LinearGradient(
-              colors: gradientColors
-                  .map((color) => color.withValues(alpha: 0.3))
-                  .toList(),
+    return AspectRatio(
+      aspectRatio: 1.75,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12, right: 8, bottom: 4),
+        child: LineChart(
+          LineChartData(
+            minX: 0,
+            maxX: (buckets.length - 1).toDouble(),
+            minY: 0,
+            maxY: yMax,
+            gridData: FlGridData(
+              show: true,
+              drawVerticalLine: false,
+              horizontalInterval: yMax / 4,
+              getDrawingHorizontalLine: (_) => FlLine(
+                color: custom?.cardBorderColor ?? Colors.grey.withValues(alpha: 0.2),
+                strokeWidth: 1,
+                dashArray: [4, 4],
+              ),
             ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  LineChartData avgData() {
-    return LineChartData(
-      lineTouchData: const LineTouchData(enabled: false),
-      gridData: FlGridData(
-        show: true,
-        drawHorizontalLine: true,
-        verticalInterval: 1,
-        horizontalInterval: 1,
-        getDrawingVerticalLine: (value) {
-          return const FlLine(
-            color: Color(0xff37434d),
-            strokeWidth: 1,
-          );
-        },
-        getDrawingHorizontalLine: (value) {
-          return const FlLine(
-            color: Color(0xff37434d),
-            strokeWidth: 1,
-          );
-        },
-      ),
-      titlesData: FlTitlesData(
-        show: true,
-        bottomTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            reservedSize: 30,
-            getTitlesWidget: bottomTitleWidgets,
-            interval: 1,
-          ),
-        ),
-        leftTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            getTitlesWidget: leftTitleWidgets,
-            reservedSize: 42,
-            interval: 1,
-          ),
-        ),
-        topTitles: const AxisTitles(
-          sideTitles: SideTitles(showTitles: false),
-        ),
-        rightTitles: const AxisTitles(
-          sideTitles: SideTitles(showTitles: false),
-        ),
-      ),
-      borderData: FlBorderData(
-        show: true,
-        border: Border.all(color: const Color(0xff37434d)),
-      ),
-      minX: 0,
-      maxX: 11,
-      minY: 0,
-      maxY: 6,
-      lineBarsData: [
-        LineChartBarData(
-          spots: const [
-            FlSpot(0, 3.44),
-            FlSpot(2.6, 3.44),
-            FlSpot(4.9, 3.44),
-            FlSpot(6.8, 3.44),
-            FlSpot(8, 3.44),
-            FlSpot(9.5, 3.44),
-            FlSpot(11, 3.44),
-          ],
-          isCurved: true,
-          gradient: LinearGradient(
-            colors: [
-              ColorTween(begin: gradientColors[0], end: gradientColors[1])
-                  .lerp(0.2)!,
-              ColorTween(begin: gradientColors[0], end: gradientColors[1])
-                  .lerp(0.2)!,
+            borderData: FlBorderData(show: false),
+            lineTouchData: LineTouchData(
+              touchTooltipData: LineTouchTooltipData(
+                getTooltipItems: (touchedSpots) {
+                  final fmt = NumberFormat.compactCurrency(
+                    locale: 'en_IN',
+                    symbol: '₹',
+                    decimalDigits: 1,
+                  );
+                  return touchedSpots.map((spot) {
+                    final isExpense = spot.barIndex == 0;
+                    return LineTooltipItem(
+                      '${isExpense ? 'Out' : 'In'}: ${fmt.format(spot.y)}',
+                      TextStyle(
+                        color: isExpense ? AppColors.danger : AppColors.primaryGreen,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    );
+                  }).toList();
+                },
+              ),
+            ),
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  interval: 1,
+                  reservedSize: 26,
+                  getTitlesWidget: (val, meta) {
+                    final idx = val.round();
+                    if (idx < 0 || idx >= buckets.length || (val - idx).abs() > 0.05) {
+                      return const SizedBox.shrink();
+                    }
+                    return SideTitleWidget(
+                      axisSide: meta.axisSide,
+                      child: Text(
+                        buckets[idx].label,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 42,
+                  interval: yMax / 4,
+                  getTitlesWidget: (val, _) {
+                    if (val == 0) return const SizedBox.shrink();
+                    return Text(
+                      _compactAxis(val),
+                      style: theme.textTheme.bodySmall,
+                    );
+                  },
+                ),
+              ),
+            ),
+            lineBarsData: [
+              LineChartBarData(
+                spots: expenseSpots,
+                isCurved: true,
+                preventCurveOverShooting: true,
+                color: AppColors.danger,
+                barWidth: 3,
+                isStrokeCapRound: true,
+                dotData: const FlDotData(show: true),
+                belowBarData: BarAreaData(
+                  show: true,
+                  color: AppColors.danger.withValues(alpha: 0.08),
+                ),
+              ),
+              LineChartBarData(
+                spots: incomeSpots,
+                isCurved: true,
+                preventCurveOverShooting: true,
+                color: AppColors.secondaryGreen,
+                barWidth: 3,
+                isStrokeCapRound: true,
+                dotData: const FlDotData(show: true),
+                belowBarData: BarAreaData(
+                  show: true,
+                  color: AppColors.secondaryGreen.withValues(alpha: 0.08),
+                ),
+              ),
             ],
           ),
-          barWidth: 5,
-          isStrokeCapRound: true,
-          dotData: const FlDotData(
-            show: false,
-          ),
-          belowBarData: BarAreaData(
-            show: true,
-            gradient: LinearGradient(
-              colors: [
-                ColorTween(begin: gradientColors[0], end: gradientColors[1])
-                    .lerp(0.2)!
-                    .withValues(alpha: 0.1),
-                ColorTween(begin: gradientColors[0], end: gradientColors[1])
-                    .lerp(0.2)!
-                    .withValues(alpha: 0.1),
-              ],
-            ),
-          ),
         ),
-      ],
+      ),
     );
   }
 }

@@ -19,8 +19,9 @@ class TransactionSemanticClassifier {
 
   /// Load JSON dictionary from assets (only once).
   static Future<void> loadDictionary() async {
-    final jsonStr = await rootBundle
-        .loadString('assets/json/transaction_dictionary.json');
+    if (_dictionary.isNotEmpty) return;
+    final jsonStr =
+        await rootBundle.loadString('assets/json/transaction_dictionary.json');
     final data = json.decode(jsonStr) as Map<String, dynamic>;
 
     _dictionary.clear();
@@ -28,6 +29,13 @@ class TransactionSemanticClassifier {
       _dictionary[category] =
           (list as List).map((e) => e.toString()).toList();
     });
+  }
+
+  /// Allows unit tests or non-Flutter contexts to seed dictionary directly.
+  static void seedDictionaryForTesting(Map<String, List<String>> entries) {
+    _dictionary
+      ..clear()
+      ..addAll(entries);
   }
 
   static CsvSemanticResult infer(String rawDesc) {
@@ -40,6 +48,7 @@ class TransactionSemanticClassifier {
     _dictionary.forEach((category, keywords) {
       for (final keyword in keywords) {
         final normKey = _normalize(keyword);
+        if (normKey.isEmpty) continue;
         if (desc.contains(normKey)) {
           final specificity = _specificityBonus(normKey);
           final confidence = normKey.length * specificity;
@@ -47,7 +56,7 @@ class TransactionSemanticClassifier {
           if (confidence > bestScore) {
             bestScore = confidence;
             bestCategory = category;
-            bestKeyword = normKey;
+            bestKeyword = _toTitleCase(normKey);
           }
         }
       }
@@ -77,13 +86,34 @@ class TransactionSemanticClassifier {
   }
 
   static double _specificityBonus(String keyword) {
-    if (keyword.length > 10) return 1.2;
+    if (keyword.length > 10) return 1.25;
     if (keyword.length > 6) return 1.1;
     return 1.0;
   }
 
+  static String _toTitleCase(String text) {
+    return text
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
+
   static String _fallbackLabel(String raw) {
-    final parts = raw.trim().split(RegExp(r'\s+'));
-    return parts.take(2).join(' ');
+    final cleaned = raw
+        .replaceAll(RegExp(r'^(upi|neft|imps|rtgs|pos|atm|ach)[/\-\s]*', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[/\-_]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final parts = cleaned
+        .split(' ')
+        .where((p) => p.isNotEmpty && !RegExp(r'^\d{5,}$').hasMatch(p))
+        .take(3)
+        .toList();
+    if (parts.isEmpty) {
+      final rawParts = raw.trim().split(RegExp(r'\s+'));
+      return rawParts.take(2).join(' ');
+    }
+    return parts.join(' ');
   }
 }
