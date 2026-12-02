@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mac_track/services/flutter_local_notification_plugin.dart';
 import 'package:mac_track/services/home_widget_service.dart';
 import 'package:mac_track/ui/accounts_page.dart';
 import 'package:mac_track/ui/components/animated_entrance.dart';
@@ -30,6 +31,7 @@ class _MainScreenState extends State<MainScreen> {
     super.initState();
     HomeWidgetService.setActionHandler(_handleWidgetAction);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await ensureNotificationPermissions();
       final initial = await HomeWidgetService.getInitialWidgetAction();
       if (initial != null && initial.isNotEmpty && mounted) {
         _handleWidgetAction(initial);

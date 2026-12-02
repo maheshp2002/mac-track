@@ -1,0 +1,42 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="240dp"
+    android:height="48dp"
+    android:viewportWidth="240"
+    android:viewportHeight="48">
+
+    <!-- Translucent fluorescent fill -->
+    <path android:pathData="M4,42 L4,36 C28,28 42,38 64,26 C86,14 102,32 126,20 C150,8 168,24 192,12 C210,4 224,18 236,14 L236,42 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="120"
+                android:endY="42"
+                android:startX="120"
+                android:startY="8"
+                android:type="linear">
+                <item
+                    android:color="#44E8FF59"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00E8FF59"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft outer glow stroke -->
+    <path
+        android:pathData="M4,36 C28,28 42,38 64,26 C86,14 102,32 126,20 C150,8 168,24 192,12 C210,4 224,18 236,14"
+        android:strokeAlpha="0.28"
+        android:strokeColor="#E8FF59"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.5" />
+
+    <!-- Core fluorescent stroke -->
+    <path
+        android:pathData="M4,36 C28,28 42,38 64,26 C86,14 102,32 126,20 C150,8 168,24 192,12 C210,4 224,18 236,14"
+        android:strokeColor="#E8FF59"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.2" />
+</vector>
+

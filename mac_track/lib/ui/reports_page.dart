@@ -4,12 +4,14 @@ import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/services/report_export_service.dart';
+import 'package:mac_track/ui/components/animated_chip.dart';
 import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/components/toast.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/app_dropdown_field.dart';
 import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/utils/report_analytics.dart';
 import 'package:provider/provider.dart';
@@ -250,19 +252,10 @@ class _ReportsPageState extends State<ReportsPage> {
                   final isSelected = _periodPreset == preset;
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(preset.label),
+                    child: AppAnimatedChip(
+                      label: preset.label,
                       selected: isSelected,
-                      selectedColor: AppColors.secondaryGreen,
-                      backgroundColor: custom?.chipBackgroundColor,
-                      labelStyle: TextStyle(
-                        color: isSelected
-                            ? Colors.white
-                            : theme.textTheme.bodyMedium?.color,
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                      onSelected: (_) {
+                      onTap: () {
                         if (preset == ReportPeriodPreset.custom) {
                           _pickCustomRange();
                         } else {
@@ -280,48 +273,49 @@ class _ReportsPageState extends State<ReportsPage> {
             Row(
               children: [
                 Expanded(
-                  child: _FilterDropdownBox(
+                  child: AppDropdownField<String>(
+                    label: 'Bank',
+                    compact: true,
                     value: _selectedBankId,
                     items: [
-                      const DropdownMenuItem(
+                      const AppDropdownItem(
                         value: AppConstants.allItem,
-                        child: Text('All Banks'),
+                        label: 'All Banks',
                       ),
-                      ...appData.userBanks.map((b) => DropdownMenuItem(
+                      ...appData.userBanks.map((b) => AppDropdownItem(
                             value: b.bankId,
-                            child: Text(b.name, overflow: TextOverflow.ellipsis),
+                            label: b.name,
+                            leading: BankBadge(bankName: b.name, size: 20),
                           )),
                     ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _selectedBankId = v);
-                    },
+                    onChanged: (v) => setState(() => _selectedBankId = v),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: _FilterDropdownBox(
+                  child: AppDropdownField<String>(
+                    label: 'Type',
+                    compact: true,
                     value: _selectedType,
                     items: const [
-                      DropdownMenuItem(
+                      AppDropdownItem(
                         value: AppConstants.allItem,
-                        child: Text('All Types'),
+                        label: 'All Types',
                       ),
-                      DropdownMenuItem(
+                      AppDropdownItem(
                         value: AppConstants.transactionTypeWithdraw,
-                        child: Text('Withdraw'),
+                        label: 'Withdraw',
                       ),
-                      DropdownMenuItem(
+                      AppDropdownItem(
                         value: AppConstants.transactionTypeDeposit,
-                        child: Text('Deposit'),
+                        label: 'Deposit',
                       ),
-                      DropdownMenuItem(
+                      AppDropdownItem(
                         value: AppConstants.transactionTypeTransfer,
-                        child: Text('Transfer'),
+                        label: 'Transfer',
                       ),
                     ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _selectedType = v);
-                    },
+                    onChanged: (v) => setState(() => _selectedType = v),
                   ),
                 ),
               ],
@@ -707,95 +701,70 @@ class _ReportsPageState extends State<ReportsPage> {
                       ),
                     )
                   else
-                    ...filtered.take(15).map((tx) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: (custom?.cardBorderColor ?? Colors.grey)
-                                  .withValues(alpha: 0.5),
-                              width: 0.6,
-                            ),
+                    ...() {
+                      final previewItems = filtered.take(15).toList();
+                      return previewItems.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final tx = entry.value;
+                        final showDivider =
+                            previewItems.length > 1 && idx < previewItems.length - 1;
+
+                        return Container(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: showDivider
+                              ? BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: (custom?.cardBorderColor ??
+                                              Colors.grey)
+                                          .withValues(alpha: 0.5),
+                                      width: 0.6,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tx.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodyLarge
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w600),
+                                    ),
+                                    Text(
+                                      '${DateFormat('dd MMM yy').format(tx.timestamp)} • ${tx.categoryName} • ${appData.bankDisplayName(tx.bankId)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${tx.isDeposit ? '+' : '-'}${inr.format(tx.amount)}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: tx.isDeposit
+                                      ? AppColors.secondaryGreen
+                                      : AppColors.danger,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    tx.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodyLarge
-                                        ?.copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                  Text(
-                                    '${DateFormat('dd MMM yy').format(tx.timestamp)} • ${tx.categoryName} • ${appData.bankDisplayName(tx.bankId)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${tx.isDeposit ? '+' : '-'}${inr.format(tx.amount)}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: tx.isDeposit
-                                    ? AppColors.secondaryGreen
-                                    : AppColors.danger,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
+                        );
+                      });
+                    }(),
                 ],
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterDropdownBox extends StatelessWidget {
-  final String value;
-  final List<DropdownMenuItem<String>> items;
-  final ValueChanged<String?> onChanged;
-
-  const _FilterDropdownBox({
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final custom = theme.extension<AppThemeExtension>();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: custom?.cardBackgroundColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: custom?.cardBorderColor ?? Colors.grey),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isExpanded: true,
-          dropdownColor: theme.dialogTheme.backgroundColor,
-          style: theme.textTheme.bodyMedium,
-          items: items,
-          onChanged: onChanged,
         ),
       ),
     );

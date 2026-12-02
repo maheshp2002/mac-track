@@ -7,10 +7,12 @@ import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/services/csv_transaction_importer.dart';
+import 'package:mac_track/ui/components/animated_chip.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/curved_toggle_button.dart';
 import 'package:mac_track/ui/components/toast.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/app_dropdown_field.dart';
 import 'package:mac_track/utils/bank_statement_parser.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -532,31 +534,17 @@ class FullScreenModalState extends State<FullScreenModal> {
                           runSpacing: 8,
                           children: userBanks.map((bank) {
                             final isSelected = _selectedBankId == bank.bankId;
-                            return ChoiceChip(
-                              showCheckmark: false,
-                              avatar: BankBadge(
+                            return AppAnimatedChip(
+                              label: bank.name,
+                              leading: BankBadge(
                                 bankName: bank.name,
-                                size: 24,
+                                size: 22,
                                 onDarkSurface: isSelected,
                               ),
-                              label: Text(bank.name),
-                              labelStyle: TextStyle(
-                                color: isSelected
-                                    ? Colors.white
-                                    : theme.textTheme.bodyLarge?.color,
-                                fontWeight: isSelected
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                              ),
-                              selectedColor: AppColors.secondaryGreen,
-                              backgroundColor: custom?.chipBackgroundColor,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
                               selected: isSelected,
-                              onSelected: (selected) {
+                              onTap: () {
                                 setState(() {
-                                  _selectedBankId = selected ? bank.bankId : null;
+                                  _selectedBankId = isSelected ? null : bank.bankId;
                                 });
                                 if (_entryModeIndex == 1 && _pickedFile != null) {
                                   _parseStatementPreview();
@@ -640,10 +628,6 @@ class FullScreenModalState extends State<FullScreenModal> {
             labelText: 'Amount',
             prefixText: '₹ ',
             counterText: '',
-            border: OutlineInputBorder(),
-            focusedBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: AppColors.secondaryGreen, width: 1.5),
-            ),
           ),
           validator: _validateAmount,
           onChanged: (_) => setState(() {}),
@@ -652,35 +636,18 @@ class FullScreenModalState extends State<FullScreenModal> {
         Row(
           children: [
             Expanded(
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('cat_$safeCategoryValue'),
-                initialValue: safeCategoryValue,
-                dropdownColor: theme.dialogTheme.backgroundColor,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Category',
-                  border: OutlineInputBorder(),
-                ),
+              child: AppDropdownField<String>(
+                label: 'Category',
+                value: safeCategoryValue,
+                maxMenuHeight: 300,
                 items: categories.map((name) {
-                  return DropdownMenuItem<String>(
+                  return AppDropdownItem<String>(
                     value: name,
-                    child: Row(
-                      children: [
-                        CategoryIconBadge(categoryName: name, size: 24),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            name,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ),
-                      ],
-                    ),
+                    label: name,
+                    leading: CategoryIconBadge(categoryName: name, size: 24),
                   );
                 }).toList(),
                 onChanged: (selectedName) {
-                  if (selectedName == null) return;
                   final appData = context.read<AppDataProvider>();
                   setState(() {
                     _selectedExpenseCategory = selectedName;
@@ -707,27 +674,20 @@ class FullScreenModalState extends State<FullScreenModal> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('type_$_selectedTransactionType'),
-                initialValue: _selectedTransactionType,
-                dropdownColor: theme.dialogTheme.backgroundColor,
-                decoration: const InputDecoration(
-                  labelText: 'Type',
-                  border: OutlineInputBorder(),
-                ),
+              child: AppDropdownField<String>(
+                label: 'Type',
+                value: _selectedTransactionType,
+                enabled: !_isSalaryCategorySelected,
+                maxMenuHeight: 200,
                 items: _transactionTypes.map((type) {
-                  return DropdownMenuItem<String>(
+                  return AppDropdownItem<String>(
                     value: type,
-                    child: Text(type, style: theme.textTheme.bodyMedium),
+                    label: type,
                   );
                 }).toList(),
-                onChanged: _isSalaryCategorySelected
-                    ? null
-                    : (val) {
-                        if (val != null) {
-                          setState(() => _selectedTransactionType = val);
-                        }
-                      },
+                onChanged: (val) {
+                  setState(() => _selectedTransactionType = val);
+                },
               ),
             ),
           ],
@@ -740,10 +700,6 @@ class FullScreenModalState extends State<FullScreenModal> {
           decoration: const InputDecoration(
             labelText: 'Title / Particulars',
             counterText: '',
-            border: OutlineInputBorder(),
-            focusedBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: AppColors.secondaryGreen, width: 1.5),
-            ),
           ),
           validator: _validateExpenseTitle,
           onChanged: (_) => setState(() {}),
@@ -754,16 +710,9 @@ class FullScreenModalState extends State<FullScreenModal> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: _pickDate,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                icon: const Icon(Icons.calendar_today_rounded, size: 18),
+                icon: const Icon(Icons.calendar_today_rounded, size: 17),
                 label: Text(
                   DateFormat('dd MMM yyyy').format(_selectedDate),
-                  style: theme.textTheme.bodyMedium,
                 ),
               ),
             ),
@@ -771,17 +720,10 @@ class FullScreenModalState extends State<FullScreenModal> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: _isSalaryCategorySelected ? null : _pickContact,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                icon: const Icon(Icons.person_outline_rounded, size: 18),
+                icon: const Icon(Icons.person_outline_rounded, size: 17),
                 label: Text(
                   _selectedContactName ?? 'Add Contact',
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
                 ),
               ),
             ),
@@ -808,23 +750,14 @@ class FullScreenModalState extends State<FullScreenModal> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Statement Bank Format', style: theme.textTheme.labelSmall),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<BankStatementFormat>(
-          initialValue: _selectedStatementFormat,
-          dropdownColor: theme.dialogTheme.backgroundColor,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          ),
-          items: BankStatementFormat.values.map((fmt) {
-            return DropdownMenuItem(
-              value: fmt,
-              child: Text(fmt.label, style: theme.textTheme.bodyMedium),
-            );
-          }).toList(),
+        AppDropdownField<BankStatementFormat>(
+          label: 'Statement Bank Format',
+          value: _selectedStatementFormat,
+          maxMenuHeight: 300,
+          items: BankStatementFormat.values
+              .map((fmt) => AppDropdownItem(value: fmt, label: fmt.label))
+              .toList(),
           onChanged: (fmt) {
-            if (fmt == null) return;
             setState(() => _selectedStatementFormat = fmt);
             if (_pickedFile != null) _parseStatementPreview();
           },

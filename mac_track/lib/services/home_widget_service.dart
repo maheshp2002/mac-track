@@ -49,6 +49,10 @@ class HomeWidgetService {
 
       final thisMonthRecent = <ExpenseItem>[];
 
+      // Last 10 days daily outflow series for mini fluorescent graph
+      final dailySpend = List<double>.filled(10, 0.0);
+      final todayStart = DateTime(now.year, now.month, now.day);
+
       for (final tx in expenses) {
         final isThisMonth =
             tx.timestamp.month == now.month && tx.timestamp.year == now.year;
@@ -70,6 +74,16 @@ class HomeWidgetService {
           } else {
             selectedOutflows += tx.amount;
             if (isThisMonth) selectedMonthOutflow += tx.amount;
+
+            final txDay = DateTime(
+              tx.timestamp.year,
+              tx.timestamp.month,
+              tx.timestamp.day,
+            );
+            final daysAgo = todayStart.difference(txDay).inDays;
+            if (daysAgo >= 0 && daysAgo < 10) {
+              dailySpend[9 - daysAgo] += tx.amount;
+            }
           }
           if (isThisMonth && thisMonthRecent.length < 4) {
             thisMonthRecent.add(tx);
@@ -85,7 +99,7 @@ class HomeWidgetService {
       if (activeSalary != null) {
         final next = activeSalary.nextOccurrence(now);
         nextSalaryText =
-            'Next Salary: ${DateFormat('dd MMM').format(next)} • ${inr.format(activeSalary.amount)}';
+            'Salary: ${DateFormat('dd MMM').format(next)} • ${inr.format(activeSalary.amount)}';
       }
 
       final recentPayload = thisMonthRecent.map((tx) {
@@ -103,12 +117,14 @@ class HomeWidgetService {
         'bankName': bankName,
         'monthLabel': DateFormat('MMM yyyy').format(now),
         'totalBalance': inr.format(selectedDeposits - selectedOutflows),
+        'monthBalance': inr.format(selectedMonthInflow - selectedMonthOutflow),
         'netBalance': inr.format(netBalanceAll),
         'monthOutflow': inr.format(selectedMonthOutflow),
         'monthInflow': inr.format(selectedMonthInflow),
-        'savingsRate': 'Savings: ${savingsRate.toStringAsFixed(0)}%',
+        'savingsRate': 'Savings ${savingsRate.toStringAsFixed(0)}%',
         'nextSalary': nextSalaryText,
         'recentTxnsJson': jsonEncode(recentPayload),
+        'dailySpendJson': jsonEncode(dailySpend),
       });
     } catch (_) {
       // Ignore in tests or if platform channel is unavailable
@@ -136,4 +152,3 @@ class HomeWidgetService {
     });
   }
 }
-

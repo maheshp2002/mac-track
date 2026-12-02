@@ -5,7 +5,8 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_dark"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingHorizontal="18dp"
+    android:paddingVertical="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,28 +14,44 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tv_bank_month"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="MacTrack • This Month"
-            android:textColor="#94A3B8"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
+            android:paddingEnd="8dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_bank_month"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="MacTrack • This Month"
+                android:textColor="#94A3B8"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_total_sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Acct Bal: ₹0"
+                android:textColor="#64748B"
+                android:textSize="10sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/btn_balance_add"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill_green"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
-            android:text="+ Add"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="@drawable/widget_fab_circle"
+            android:gravity="center"
+            android:text="+"
             android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -42,9 +59,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:text="Bank Balance"
+        android:text="This Month Net"
         android:textColor="#94A3B8"
-        android:textSize="11sp" />
+        android:textSize="10.5sp" />
 
     <TextView
         android:id="@+id/tv_total_balance"
@@ -54,7 +71,7 @@
         android:maxLines="1"
         android:text="₹0"
         android:textColor="#FFFFFF"
-        android:textSize="22sp"
+        android:textSize="21sp"
         android:textStyle="bold" />
 
     <LinearLayout
@@ -74,7 +91,7 @@
                 android:layout_height="wrap_content"
                 android:text="Spent"
                 android:textColor="#94A3B8"
-                android:textSize="10.5sp" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/tv_month_outflow"
@@ -83,8 +100,8 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="₹0"
-                android:textColor="#F87171"
-                android:textSize="13sp"
+                android:textColor="#E8FF59"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -99,7 +116,7 @@
                 android:layout_height="wrap_content"
                 android:text="Income"
                 android:textColor="#94A3B8"
-                android:textSize="10.5sp" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/tv_month_inflow"
@@ -108,10 +125,9 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="₹0"
-                android:textColor="#34D399"
-                android:textSize="13sp"
+                android:textColor="#00F5D4"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
-

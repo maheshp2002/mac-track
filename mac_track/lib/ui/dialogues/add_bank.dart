@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/services/firebase_service.dart';
+import 'package:mac_track/ui/components/animated_chip.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/toast.dart';
 import 'package:mac_track/ui/theme.dart';
@@ -169,59 +170,37 @@ class AddBankDialogState extends State<AddBankDialog> {
                             .toString();
                     final isSelected = _selectedBankId == entry.key;
 
-                    return ChoiceChip(
-                      showCheckmark: false,
-                      avatar: BankBadge(
+                    return AppAnimatedChip(
+                      label: bankName,
+                      leading: BankBadge(
                         bankName: bankName,
-                        size: 24,
+                        size: 22,
                         onDarkSurface: isSelected,
                       ),
-                      label: Text(bankName),
-                      labelStyle: TextStyle(
-                        color: isSelected
-                            ? Colors.white
-                            : theme.textTheme.bodyLarge?.color,
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                      selectedColor: AppColors.secondaryGreen,
-                      backgroundColor: customTheme?.chipBackgroundColor,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                       selected: isSelected,
-                      onSelected: (selected) {
+                      onTap: () {
                         setState(() {
-                          _selectedBankId = selected ? entry.key : null;
+                          _selectedBankId = isSelected ? null : entry.key;
                         });
                       },
                     );
                   }),
-                  ChoiceChip(
-                    showCheckmark: false,
-                    avatar: Icon(
+                  AppAnimatedChip(
+                    label: 'Other',
+                    leading: Icon(
                       Icons.account_balance_rounded,
                       size: 16,
                       color: _selectedBankId == AppConstants.otherCategory
                           ? Colors.white
                           : theme.iconTheme.color,
                     ),
-                    label: const Text('Other'),
-                    labelStyle: TextStyle(
-                      color: _selectedBankId == AppConstants.otherCategory
-                          ? Colors.white
-                          : theme.textTheme.bodyLarge?.color,
-                    ),
-                    selectedColor: AppColors.secondaryGreen,
-                    backgroundColor: customTheme?.chipBackgroundColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                     selected: _selectedBankId == AppConstants.otherCategory,
-                    onSelected: (selected) {
+                    onTap: () {
                       setState(() {
                         _selectedBankId =
-                            selected ? AppConstants.otherCategory : null;
+                            _selectedBankId == AppConstants.otherCategory
+                                ? null
+                                : AppConstants.otherCategory;
                       });
                     },
                   ),
@@ -237,10 +216,6 @@ class AddBankDialogState extends State<AddBankDialog> {
                     decoration: const InputDecoration(
                       labelText: 'Custom Bank Name',
                       prefixIcon: Icon(Icons.account_balance_outlined),
-                      border: OutlineInputBorder(),
-                      focusedBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: AppColors.secondaryGreen),
-                      ),
                     ),
                     cursorColor: AppColors.secondaryGreen,
                     validator: (value) {

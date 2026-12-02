@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/nav_clipper.dart';
 
 class FloatingBottomNav extends StatelessWidget {
   final int currentIndex;
@@ -19,75 +20,127 @@ class FloatingBottomNav extends StatelessWidget {
     final custom = theme.extension<AppThemeExtension>();
     final isDark = theme.brightness == Brightness.dark;
 
-    final surfaceColor =
-        custom?.cardBackgroundColor ?? theme.scaffoldBackgroundColor;
+    const double barHeight = 64;
+    const double fabSize = 56;
+    const double fabRadius = fabSize / 2;
+    const double notchMargin = 6;
+    const double borderRadius = 24;
+
+    final clipper = NavClipper(
+      borderRadius: borderRadius,
+      fabRadius: fabRadius,
+      notchMargin: notchMargin,
+    );
+
+    final surfaceColor = isDark
+        ? const Color(0xFF151922)
+        : (custom?.cardBackgroundColor ?? Colors.white);
     final borderColor =
-        custom?.cardBorderColor ?? Colors.grey.withValues(alpha: 0.25);
+        custom?.cardBorderColor ?? Colors.grey.withValues(alpha: 0.2);
 
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         child: SizedBox(
-          height: 68,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: surfaceColor,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: borderColor, width: 1),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _NavTabItem(
-                    icon: Icons.home_outlined,
-                    activeIcon: Icons.home_rounded,
-                    label: 'Home',
-                    isSelected: currentIndex == 0,
-                    onTap: () => onTap(0),
+          height: barHeight + 24,
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            clipBehavior: Clip.none,
+            children: [
+              // Subtle elevation shadow under the curved bar
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: 2,
+                height: barHeight - 4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(borderRadius),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black
+                            .withValues(alpha: isDark ? 0.42 : 0.10),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: _NavTabItem(
-                    icon: Icons.insert_chart_outlined_rounded,
-                    activeIcon: Icons.insert_chart_rounded,
-                    label: 'Insights',
-                    isSelected: currentIndex == 1,
-                    onTap: () => onTap(1),
+              ),
+
+              // Curved Cradle Dock
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: barHeight,
+                child: ClipPath(
+                  clipper: clipper,
+                  child: CustomPaint(
+                    foregroundPainter: NavBorderPainter(
+                      clipper: clipper,
+                      borderColor: borderColor,
+                      strokeWidth: 0.8,
+                    ),
+                    child: Container(
+                      color: surfaceColor,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _NavTabItem(
+                              icon: Icons.home_outlined,
+                              activeIcon: Icons.home_rounded,
+                              label: 'Home',
+                              isSelected: currentIndex == 0,
+                              onTap: () => onTap(0),
+                            ),
+                          ),
+                          Expanded(
+                            child: _NavTabItem(
+                              icon: Icons.insights_outlined,
+                              activeIcon: Icons.insights_rounded,
+                              label: 'Insights',
+                              isSelected: currentIndex == 1,
+                              onTap: () => onTap(1),
+                            ),
+                          ),
+                          const SizedBox(width: fabSize + 24),
+                          Expanded(
+                            child: _NavTabItem(
+                              icon: Icons.description_outlined,
+                              activeIcon: Icons.description_rounded,
+                              label: 'Reports',
+                              isSelected: currentIndex == 2,
+                              onTap: () => onTap(2),
+                            ),
+                          ),
+                          Expanded(
+                            child: _NavTabItem(
+                              icon: Icons.account_balance_outlined,
+                              activeIcon: Icons.account_balance_rounded,
+                              label: 'Banks',
+                              isSelected: currentIndex == 3,
+                              onTap: () => onTap(3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: _CenterAddButton(onTap: onAdd),
+              ),
+
+              // Popped-up Circular + Button
+              Positioned(
+                bottom: barHeight - fabRadius - 2,
+                child: _CircularAddFab(
+                  size: fabSize,
+                  onTap: onAdd,
                 ),
-                Expanded(
-                  child: _NavTabItem(
-                    icon: Icons.description_outlined,
-                    activeIcon: Icons.description_rounded,
-                    label: 'Reports',
-                    isSelected: currentIndex == 2,
-                    onTap: () => onTap(2),
-                  ),
-                ),
-                Expanded(
-                  child: _NavTabItem(
-                    icon: Icons.account_balance_outlined,
-                    activeIcon: Icons.account_balance_rounded,
-                    label: 'Banks',
-                    isSelected: currentIndex == 3,
-                    onTap: () => onTap(3),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -115,92 +168,109 @@ class _NavTabItem extends StatelessWidget {
     final theme = Theme.of(context);
     final muted =
         theme.extension<AppThemeExtension>()?.mutedTextColor ?? Colors.grey;
-    const activeColor = AppColors.secondaryGreen;
+    const activeColor = AppColors.primaryGreen;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? activeColor.withValues(alpha: 0.12)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedScale(
-                scale: isSelected ? 1.12 : 1.0,
-                duration: const Duration(milliseconds: 380),
-                curve: Curves.easeOutCubic,
-                child: Icon(
-                  isSelected ? activeIcon : icon,
-                  size: 22,
-                  color: isSelected ? activeColor : muted,
-                ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedScale(
+              scale: isSelected ? 1.14 : 1.0,
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.easeOutCubic,
+              child: Icon(
+                isSelected ? activeIcon : icon,
+                size: 22,
+                color: isSelected ? activeColor : muted,
               ),
-              const SizedBox(height: 2),
-              Text(
+            ),
+            const SizedBox(height: 3),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? activeColor : muted,
+              ),
+              child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? activeColor : muted,
-                ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 2),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              width: isSelected ? 16 : 0,
+              height: 2.5,
+              decoration: BoxDecoration(
+                color: activeColor,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _CenterAddButton extends StatefulWidget {
+class _CircularAddFab extends StatefulWidget {
+  final double size;
   final VoidCallback onTap;
 
-  const _CenterAddButton({required this.onTap});
+  const _CircularAddFab({
+    required this.size,
+    required this.onTap,
+  });
 
   @override
-  State<_CenterAddButton> createState() => _CenterAddButtonState();
+  State<_CircularAddFab> createState() => _CircularAddFabState();
 }
 
-class _CenterAddButtonState extends State<_CenterAddButton> {
+class _CircularAddFabState extends State<_CircularAddFab> {
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedScale(
       scale: _pressed ? 0.90 : 1.0,
-      duration: const Duration(milliseconds: 120),
-      curve: Curves.easeOut,
-      child: Material(
-        color: AppColors.secondaryGreen,
-        borderRadius: BorderRadius.circular(16),
-        elevation: 3,
-        shadowColor: AppColors.secondaryGreen.withValues(alpha: 0.45),
-        child: InkWell(
-          onTap: widget.onTap,
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          borderRadius: BorderRadius.circular(16),
-          child: const SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(
-              Icons.add_rounded,
-              color: Colors.white,
-              size: 28,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: Container(
+          width: widget.size,
+          height: widget.size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              colors: [AppColors.primaryGreen, AppColors.secondaryGreen],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primaryGreen.withValues(alpha: 0.42),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: const Icon(
+            Icons.add_rounded,
+            color: Colors.white,
+            size: 30,
           ),
         ),
       ),

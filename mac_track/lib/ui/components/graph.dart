@@ -46,16 +46,16 @@ class _ExpenseGraphState extends State<ExpenseGraph>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1650),
+      duration: const Duration(milliseconds: 1850),
     );
 
-    // Line 1 (Outflow) flows smoothly first from start (0) to end
+    // Line 1 (Outflow) flows smoothly from start to end
     _expenseLineAnim = CurvedAnimation(
       parent: _controller,
       curve: const Interval(0.0, 0.78, curve: Curves.easeInOutCubic),
     );
 
-    // Line 2 (Inflow) starts staggered and flows with a distinct easeOutQuart curve
+    // Line 2 (Inflow) flows staggered with a distinct curve
     _incomeLineAnim = CurvedAnimation(
       parent: _controller,
       curve: const Interval(0.22, 1.0, curve: Curves.easeOutQuart),
@@ -174,8 +174,6 @@ class _ExpenseGraphState extends State<ExpenseGraph>
     return buckets;
   }
 
-  /// Slices & interpolates a line from start (x=0) to end based on progress [t] (0..1)
-  /// so the line flows smoothly across the chart from left to right.
   List<FlSpot> _flowingSpots(List<FlSpot> full, double t) {
     if (full.isEmpty) return [const FlSpot(0, 0)];
     if (t <= 0.001) return [full.first];
@@ -201,22 +199,29 @@ class _ExpenseGraphState extends State<ExpenseGraph>
   }
 
   String _compactAxis(double value) {
-    if (value >= 100000) return '${(value / 100000).toStringAsFixed(1)}L';
-    if (value >= 1000) return '${(value / 1000).toStringAsFixed(0)}k';
-    return value.toStringAsFixed(0);
+    if (value == 0) return '₹0';
+    if (value >= 100000) return '₹${(value / 100000).toStringAsFixed(1)}L';
+    if (value >= 1000) return '₹${(value / 1000).toStringAsFixed(0)}k';
+    return '₹${value.toStringAsFixed(0)}';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final custom = theme.extension<AppThemeExtension>();
+    final isDark = theme.brightness == Brightness.dark;
+
+    // Distinct fluorescent line colors (lime-yellow outflow + cyan inflow)
+    final outflowColor =
+        isDark ? AppColors.neonOutflow : const Color(0xFFEA580C);
+    final inflowColor =
+        isDark ? AppColors.neonInflow : AppColors.secondaryGreen;
 
     double maxVal = 0;
     for (final b in _buckets) {
       maxVal = math.max(maxVal, math.max(b.expense, b.income));
     }
     if (maxVal <= 0) maxVal = 1000;
-    final yMax = maxVal * 1.2;
+    final yMax = maxVal * 1.22;
 
     final fullExpenseSpots = List.generate(
       _buckets.length,
@@ -228,9 +233,9 @@ class _ExpenseGraphState extends State<ExpenseGraph>
     );
 
     return AspectRatio(
-      aspectRatio: 1.75,
+      aspectRatio: 1.72,
       child: Padding(
-        padding: const EdgeInsets.only(top: 12, right: 8, bottom: 4),
+        padding: const EdgeInsets.only(top: 14, right: 10, bottom: 4),
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
@@ -252,16 +257,19 @@ class _ExpenseGraphState extends State<ExpenseGraph>
                   drawVerticalLine: false,
                   horizontalInterval: yMax / 4,
                   getDrawingHorizontalLine: (_) => FlLine(
-                    color: custom?.cardBorderColor ??
-                        Colors.grey.withValues(alpha: 0.2),
-                    strokeWidth: 1,
-                    dashArray: [4, 4],
+                    color: (isDark ? Colors.white : Colors.black)
+                        .withValues(alpha: 0.08),
+                    strokeWidth: 0.8,
+                    dashArray: [6, 6],
                   ),
                 ),
                 borderData: FlBorderData(show: false),
                 lineTouchData: LineTouchData(
                   enabled: _controller.isCompleted,
                   touchTooltipData: LineTouchTooltipData(
+                    getTooltipColor: (_) => isDark
+                        ? const Color(0xFF1F242E)
+                        : const Color(0xFF111827),
                     getTooltipItems: (touchedSpots) {
                       final fmt = NumberFormat.compactCurrency(
                         locale: 'en_IN',
@@ -269,13 +277,16 @@ class _ExpenseGraphState extends State<ExpenseGraph>
                         decimalDigits: 1,
                       );
                       return touchedSpots.map((spot) {
-                        final isExpense = spot.barIndex == 0;
+                        // Bar indices 0,1 are Outflow (glow + core); 2,3 are Inflow
+                        final isOutflow = spot.barIndex < 2;
+                        if (spot.barIndex == 0 || spot.barIndex == 2) {
+                          // Skip duplicate halo layer tooltip
+                          return null;
+                        }
                         return LineTooltipItem(
-                          '${isExpense ? 'Out' : 'In'}: ${fmt.format(spot.y)}',
+                          '${isOutflow ? 'Out' : 'In'}: ${fmt.format(spot.y)}',
                           TextStyle(
-                            color: isExpense
-                                ? AppColors.danger
-                                : AppColors.primaryGreen,
+                            color: isOutflow ? outflowColor : inflowColor,
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
                           ),
@@ -305,7 +316,9 @@ class _ExpenseGraphState extends State<ExpenseGraph>
                           axisSide: meta.axisSide,
                           child: Text(
                             _buckets[idx].label,
-                            style: theme.textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                            ),
                           ),
                         );
                       },
@@ -314,74 +327,103 @@ class _ExpenseGraphState extends State<ExpenseGraph>
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 42,
+                      reservedSize: 48,
                       interval: yMax / 4,
                       getTitlesWidget: (val, _) {
-                        if (val == 0) return const SizedBox.shrink();
                         return Text(
                           _compactAxis(val),
-                          style: theme.textTheme.bodySmall,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                          ),
                         );
                       },
                     ),
                   ),
                 ),
                 lineBarsData: [
-                  // Line 1: Outflow (solid line, soft fill, leading dot while flowing)
+                  // 0: Outflow subtle fluorescent outer glow
                   LineChartBarData(
                     spots: expSpots,
                     isCurved: true,
                     preventCurveOverShooting: true,
-                    color: AppColors.danger,
-                    barWidth: 3.2,
+                    color: outflowColor.withValues(alpha: 0.24),
+                    barWidth: 7.5,
+                    isStrokeCapRound: true,
+                    dotData: const FlDotData(show: false),
+                  ),
+                  // 1: Outflow crisp fluorescent core + translucent gradient fill
+                  LineChartBarData(
+                    spots: expSpots,
+                    isCurved: true,
+                    preventCurveOverShooting: true,
+                    color: outflowColor,
+                    barWidth: 2.6,
                     isStrokeCapRound: true,
                     dotData: FlDotData(
-                      show: true,
-                      checkToShowDot: (spot, barData) {
-                        if (expT >= 0.999) {
-                          return (spot.x - spot.x.round()).abs() < 0.01;
-                        }
-                        return spot == barData.spots.last;
-                      },
+                      show: expT < 0.999,
+                      checkToShowDot: (spot, barData) =>
+                          spot == barData.spots.last,
+                      getDotPainter: (_, __, ___, ____) => FlDotCirclePainter(
+                        radius: 4,
+                        color: outflowColor,
+                        strokeWidth: 2,
+                        strokeColor: outflowColor.withValues(alpha: 0.35),
+                      ),
                     ),
                     belowBarData: BarAreaData(
                       show: true,
                       gradient: LinearGradient(
                         colors: [
-                          AppColors.danger.withValues(alpha: 0.16),
-                          AppColors.danger.withValues(alpha: 0.01),
+                          outflowColor.withValues(alpha: 0.24),
+                          outflowColor.withValues(alpha: 0.05),
+                          outflowColor.withValues(alpha: 0.0),
                         ],
+                        stops: const [0.0, 0.55, 1.0],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                       ),
                     ),
                   ),
-                  // Line 2: Inflow (staggered flow, distinct dashed/curved profile)
+                  // 2: Inflow fluorescent outer glow (staggered)
                   if (incT > 0.005)
                     LineChartBarData(
                       spots: incSpots,
                       isCurved: true,
                       preventCurveOverShooting: true,
-                      color: AppColors.secondaryGreen,
-                      barWidth: 3.0,
-                      dashArray: [8, 4],
+                      color: inflowColor.withValues(alpha: 0.22),
+                      barWidth: 7.0,
+                      isStrokeCapRound: true,
+                      dotData: const FlDotData(show: false),
+                    ),
+                  // 3: Inflow crisp fluorescent core + translucent gradient fill
+                  if (incT > 0.005)
+                    LineChartBarData(
+                      spots: incSpots,
+                      isCurved: true,
+                      preventCurveOverShooting: true,
+                      color: inflowColor,
+                      barWidth: 2.5,
                       isStrokeCapRound: true,
                       dotData: FlDotData(
-                        show: true,
-                        checkToShowDot: (spot, barData) {
-                          if (incT >= 0.999) {
-                            return (spot.x - spot.x.round()).abs() < 0.01;
-                          }
-                          return spot == barData.spots.last;
-                        },
+                        show: incT < 0.999,
+                        checkToShowDot: (spot, barData) =>
+                            spot == barData.spots.last,
+                        getDotPainter: (_, __, ___, ____) => FlDotCirclePainter(
+                          radius: 4,
+                          color: inflowColor,
+                          strokeWidth: 2,
+                          strokeColor: inflowColor.withValues(alpha: 0.35),
+                        ),
                       ),
                       belowBarData: BarAreaData(
                         show: true,
                         gradient: LinearGradient(
                           colors: [
-                            AppColors.secondaryGreen.withValues(alpha: 0.14),
-                            AppColors.secondaryGreen.withValues(alpha: 0.01),
+                            inflowColor.withValues(alpha: 0.20),
+                            inflowColor.withValues(alpha: 0.04),
+                            inflowColor.withValues(alpha: 0.0),
                           ],
+                          stops: const [0.0, 0.55, 1.0],
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                         ),

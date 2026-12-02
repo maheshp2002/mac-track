@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/models/reminder_item.dart';
 import 'package:mac_track/models/salary_schedule.dart';
 
 void main() {
@@ -59,6 +61,57 @@ void main() {
         schedule.copyWith(isActive: false).isDueAt(DateTime(2026, 12, 5, 11, 0)),
         isFalse,
       );
+    });
+  });
+
+  group('ReminderItem', () {
+    test('handles custom interval and auto-expiry correctly', () {
+      final start = DateTime(2026, 12, 1, 9, 0);
+      final expiry = DateTime(2026, 12, 10);
+
+      final custom = ReminderItem(
+        id: 'rem_1',
+        title: 'Electricity Bill',
+        frequency: AppConstants.reminderCustom,
+        customIntervalDays: 3,
+        hour: 9,
+        minute: 0,
+        startDate: start,
+        expiresAt: expiry,
+        isActive: true,
+        createdAt: start,
+        updatedAt: start,
+      );
+
+      // Next fire after Dec 2 10:00 should be Dec 4 09:00 (start + 3 days)
+      expect(
+        custom.nextFireTime(DateTime(2026, 12, 2, 10, 0)),
+        DateTime(2026, 12, 4, 9, 0),
+      );
+      expect(custom.isExpiredAt(DateTime(2026, 12, 10, 18, 0)), isFalse);
+      // Expired after Dec 10 23:59:59
+      expect(custom.isExpiredAt(DateTime(2026, 12, 11, 0, 1)), isTrue);
+      expect(custom.nextFireTime(DateTime(2026, 12, 11, 0, 1)), isNull);
+    });
+
+    test('Once reminder expires automatically after scheduled time', () {
+      final start = DateTime(2026, 12, 5, 14, 30);
+      final once = ReminderItem(
+        id: 'rem_once',
+        title: 'Rent',
+        frequency: AppConstants.reminderOnce,
+        hour: 14,
+        minute: 30,
+        startDate: start,
+        isActive: true,
+        createdAt: start,
+        updatedAt: start,
+      );
+
+      expect(once.isExpiredAt(DateTime(2026, 12, 5, 14, 0)), isFalse);
+      expect(once.nextFireTime(DateTime(2026, 12, 5, 14, 0)), start);
+      expect(once.isExpiredAt(DateTime(2026, 12, 5, 14, 35)), isTrue);
+      expect(once.nextFireTime(DateTime(2026, 12, 5, 14, 35)), isNull);
     });
   });
 }

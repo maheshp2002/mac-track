@@ -1,116 +1,261 @@
+import 'dart:io';
+
 import 'package:day_night_time_picker/lib/state/time.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/models/reminder_item.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
 
+const String _reminderChannelId = 'mactrack_reminders_v2';
+const String _reminderChannelName = 'MacTrack Reminders';
+
+tz.Location _resolveLocalLocation() {
+  final offsetMs = DateTime.now().timeZoneOffset.inMilliseconds;
+  if (offsetMs == 19800000 &&
+      tz.timeZoneDatabase.locations.containsKey('Asia/Kolkata')) {
+    return tz.getLocation('Asia/Kolkata');
+  }
+  for (final loc in tz.timeZoneDatabase.locations.values) {
+    if (loc.currentTimeZone.offset == offsetMs) {
+      return loc;
+    }
+  }
+  return tz.UTC;
+}
+
 /// Call this ONCE in main()
 Future<void> initializeNotifications() async {
   tz.initializeTimeZones();
+  tz.setLocalLocation(_resolveLocalLocation());
 
-  // Ensure local timezone is set correctly
-  tz.setLocalLocation(tz.getLocation(tz.local.name));
+  const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+  const initializationSettings = InitializationSettings(android: androidInit);
 
-  const androidInit =
-      AndroidInitializationSettings('@mipmap/ic_launcher');
+  await flutterLocalNotificationsPlugin.initialize(initializationSettings);
 
-  const initializationSettings =
-      InitializationSettings(android: androidInit);
+  if (!kIsWeb && Platform.isAndroid) {
+    final androidPlugin = flutterLocalNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
 
-  await flutterLocalNotificationsPlugin.initialize(
-    initializationSettings,
-  );
+    await androidPlugin?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        _reminderChannelId,
+        _reminderChannelName,
+        description: 'Scheduled expense & bill reminder alerts',
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+      ),
+    );
+  }
+}
+
+Future<bool> ensureNotificationPermissions() async {
+  if (kIsWeb || !Platform.isAndroid) return true;
+  final androidPlugin = flutterLocalNotificationsPlugin
+      .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+  if (androidPlugin == null) return true;
+
+  bool enabled = await androidPlugin.areNotificationsEnabled() ?? false;
+  if (!enabled) {
+    enabled = await androidPlugin.requestNotificationsPermission() ?? false;
+  }
+
+  final canExact = await androidPlugin.canScheduleExactNotifications() ?? true;
+  if (!canExact) {
+    await androidPlugin.requestExactAlarmsPermission();
+  }
+  return enabled;
 }
 
 class Reminders {
+  static const int _maxCustomSlots = 12;
+
+  static int _baseId(String documentId) => (documentId.hashCode & 0x0FFFFFFF);
+
+  static NotificationDetails _notificationDetails(String title, String body) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _reminderChannelId,
+        _reminderChannelName,
+        channelDescription: 'Scheduled expense & bill reminder alerts',
+        importance: Importance.max,
+        priority: Priority.max,
+        playSound: true,
+        enableVibration: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.reminder,
+        styleInformation: BigTextStyleInformation(body),
+      ),
+    );
+  }
+
+  static Future<void> _zonedScheduleWithFallback({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledTime,
+    required NotificationDetails details,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    try {
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduledTime,
+        details,
+        matchDateTimeComponents: matchDateTimeComponents,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+    } catch (_) {
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduledTime,
+        details,
+        matchDateTimeComponents: matchDateTimeComponents,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
+
+  static Future<bool> scheduleReminderItem(ReminderItem item) async {
+    await cancelReminder(item.id);
+    if (!item.isActive) return true;
+
+    final now = DateTime.now();
+    if (item.isExpiredAt(now)) return false;
+
+    await ensureNotificationPermissions();
+    final baseId = _baseId(item.id);
+
+    if (item.frequency == AppConstants.reminderCustom) {
+      final step = item.customIntervalDays < 1 ? 1 : item.customIntervalDays;
+      DateTime? cursor = item.nextFireTime(now);
+      int slot = 0;
+
+      while (cursor != null && slot < _maxCustomSlots) {
+        if (item.expiresAt != null) {
+          final expEnd = DateTime(
+            item.expiresAt!.year,
+            item.expiresAt!.month,
+            item.expiresAt!.day,
+            23,
+            59,
+            59,
+          );
+          if (cursor.isAfter(expEnd)) break;
+        }
+
+        final body =
+            'Reminder: "${item.title}" (every $step day${step == 1 ? '' : 's'}).';
+        final tzTime = tz.TZDateTime.from(cursor, tz.local);
+        await _zonedScheduleWithFallback(
+          id: baseId + slot,
+          title: item.title,
+          body: body,
+          scheduledTime: tzTime,
+          details: _notificationDetails(item.title, body),
+        );
+        slot++;
+        cursor = cursor.add(Duration(days: step));
+      }
+      return slot > 0;
+    }
+
+    final nextFire = item.nextFireTime(now);
+    if (nextFire == null) return false;
+    final tzTime = tz.TZDateTime.from(nextFire, tz.local);
+
+    if (item.frequency == AppConstants.reminderOnce) {
+      final body = 'Reminder: "${item.title}" is due now.';
+      await _zonedScheduleWithFallback(
+        id: baseId,
+        title: item.title,
+        body: body,
+        scheduledTime: tzTime,
+        details: _notificationDetails(item.title, body),
+      );
+      return true;
+    }
+
+    final body = 'Recurring ${item.frequency.toLowerCase()} reminder: "${item.title}".';
+    await _zonedScheduleWithFallback(
+      id: baseId,
+      title: item.title,
+      body: body,
+      scheduledTime: tzTime,
+      details: _notificationDetails(item.title, body),
+      matchDateTimeComponents: _getDateTimeComponents(item.frequency),
+    );
+    return true;
+  }
+
+  /// Legacy compatibility helper
   static Future<bool> setReminder({
     required String documentId,
     required Time time,
     required String type,
     required String reminderName,
+    int customIntervalDays = 3,
+    DateTime? expiresAt,
   }) async {
     final now = DateTime.now();
-
-    tz.TZDateTime scheduledTime = tz.TZDateTime.local(
+    var start = DateTime(
       now.year,
       now.month,
       now.day,
       time.hour,
       time.minute,
-      time.second,
     );
-
-    // If selected time already passed today → schedule next valid occurrence
-    if (scheduledTime.isBefore(now)) {
-      scheduledTime = scheduledTime.add(const Duration(days: 1));
+    if (!start.isAfter(now)) {
+      start = start.add(const Duration(days: 1));
     }
-
-    // Always cancel existing reminder to avoid stacking
-    await cancelReminder(documentId);
-
-    const androidDetails = AndroidNotificationDetails(
-      'reminder_channel_id',
-      'Reminders',
-      channelDescription: 'Reminder notifications',
-      importance: Importance.max,
-      priority: Priority.high,
+    return scheduleReminderItem(
+      ReminderItem(
+        id: documentId,
+        title: reminderName,
+        frequency: type,
+        customIntervalDays: customIntervalDays,
+        hour: time.hour,
+        minute: time.minute,
+        startDate: start,
+        expiresAt: expiresAt,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      ),
     );
-
-    const notificationDetails =
-        NotificationDetails(android: androidDetails);
-
-    // ONCE reminder
-    if (type == AppConstants.reminderOnce) {
-      await flutterLocalNotificationsPlugin.zonedSchedule(
-        documentId.hashCode,
-        reminderName,
-        "It's time for your reminder!",
-        scheduledTime,
-        notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-      return true;
-    }
-
-    // REPEATED reminders
-    await flutterLocalNotificationsPlugin.zonedSchedule(
-      documentId.hashCode,
-      reminderName,
-      "It's time for your reminder!",
-      scheduledTime,
-      notificationDetails,
-      matchDateTimeComponents: _getDateTimeComponents(type),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-    );
-
-    return true;
   }
 
   static DateTimeComponents? _getDateTimeComponents(String type) {
     switch (type) {
       case AppConstants.reminderDaily:
         return DateTimeComponents.time;
-
       case AppConstants.reminderWeekly:
         return DateTimeComponents.dayOfWeekAndTime;
-
       case AppConstants.reminderMonthly:
         return DateTimeComponents.dayOfMonthAndTime;
-
       case AppConstants.reminderYearly:
         return DateTimeComponents.dateAndTime;
-
       default:
         return null;
     }
   }
 
   static Future<void> cancelReminder(String documentId) async {
-    await flutterLocalNotificationsPlugin.cancel(
-      documentId.hashCode,
-    );
+    final baseId = _baseId(documentId);
+    for (int i = 0; i < _maxCustomSlots; i++) {
+      await flutterLocalNotificationsPlugin.cancel(baseId + i);
+    }
   }
 }

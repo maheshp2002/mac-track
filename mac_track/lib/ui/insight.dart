@@ -9,6 +9,7 @@ import 'package:mac_track/ui/components/curved_toggle_button.dart';
 import 'package:mac_track/ui/components/graph.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/app_dropdown_field.dart';
 import 'package:mac_track/utils/report_analytics.dart';
 import 'package:provider/provider.dart';
 
@@ -87,45 +88,23 @@ class InsightState extends State<Insight> {
                 ),
                 const SizedBox(width: 8),
                 Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: custom?.cardBackgroundColor,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: custom?.cardBorderColor ?? Colors.grey,
+                  child: AppDropdownField<String>(
+                    label: 'Bank',
+                    compact: true,
+                    value: _selectedBankFilter,
+                    items: [
+                      const AppDropdownItem(
+                        value: AppConstants.allItem,
+                        label: 'All Banks',
                       ),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: _selectedBankFilter,
-                        isExpanded: true,
-                        dropdownColor: theme.dialogTheme.backgroundColor,
-                        items: [
-                          DropdownMenuItem(
-                            value: AppConstants.allItem,
-                            child: Text('All Banks',
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium),
-                          ),
-                          ...appData.userBanks.map((bank) {
-                            return DropdownMenuItem(
-                              value: bank.bankId,
-                              child: Text(
-                                bank.name,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            );
-                          }),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _selectedBankFilter = val);
-                          }
-                        },
-                      ),
-                    ),
+                      ...appData.userBanks.map((bank) => AppDropdownItem(
+                            value: bank.bankId,
+                            label: bank.name,
+                            leading: BankBadge(bankName: bank.name, size: 20),
+                          )),
+                    ],
+                    onChanged: (val) =>
+                        setState(() => _selectedBankFilter = val),
                   ),
                 ),
               ],
@@ -182,6 +161,7 @@ class InsightState extends State<Insight> {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: custom?.cardBorderColor ?? Colors.grey,
+                  width: 0.7,
                 ),
               ),
               child: Column(
@@ -191,11 +171,21 @@ class InsightState extends State<Insight> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Cashflow Trend', style: theme.textTheme.titleLarge),
-                      const Row(
+                      Row(
                         children: [
-                          _LegendDot(color: AppColors.secondaryGreen, label: 'In'),
-                          SizedBox(width: 10),
-                          _LegendDot(color: AppColors.danger, label: 'Out'),
+                          _LegendDot(
+                            color: theme.brightness == Brightness.dark
+                                ? AppColors.neonInflow
+                                : AppColors.secondaryGreen,
+                            label: 'In',
+                          ),
+                          const SizedBox(width: 10),
+                          _LegendDot(
+                            color: theme.brightness == Brightness.dark
+                                ? AppColors.neonOutflow
+                                : const Color(0xFFEA580C),
+                            label: 'Out',
+                          ),
                         ],
                       ),
                     ],
@@ -218,6 +208,7 @@ class InsightState extends State<Insight> {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: custom?.cardBorderColor ?? Colors.grey,
+                  width: 0.7,
                 ),
               ),
               child: Column(

@@ -5,7 +5,8 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_dark"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingHorizontal="18dp"
+    android:paddingVertical="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,44 +18,52 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingEnd="8dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/tv_recent_header"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="This Month • Recent"
+                android:text="MacTrack • This Month"
                 android:textColor="#FFFFFF"
-                android:textSize="13.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_recent_sub"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Spent: ₹0"
+                android:text="Bal: ₹0 • Spent: ₹0"
                 android:textColor="#94A3B8"
                 android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/btn_recent_add"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill_green"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="5dp"
-            android:text="+ Add"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/widget_fab_circle"
+            android:gravity="center"
+            android:text="+"
             android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
+            android:textSize="19sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <ImageView
+        android:id="@+id/iv_recent_chart"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="10dp"
+        android:contentDescription="Monthly spend chart"
+        android:scaleType="fitXY" />
 
     <TextView
         android:id="@+id/tv_recent_empty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="14dp"
         android:gravity="center"
         android:text="No transactions this month yet"
         android:textColor="#94A3B8"
@@ -74,6 +83,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingEnd="8dp"
             android:orientation="vertical">
 
             <TextView
@@ -83,7 +93,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#F8FAFC"
-                android:textSize="12.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -93,14 +103,14 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#94A3B8"
-                android:textSize="10.5sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tv_tx1_amount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="12.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -109,7 +119,7 @@
         android:id="@+id/row_tx_2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -117,6 +127,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingEnd="8dp"
             android:orientation="vertical">
 
             <TextView
@@ -126,7 +137,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#F8FAFC"
-                android:textSize="12.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -136,14 +147,14 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#94A3B8"
-                android:textSize="10.5sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tv_tx2_amount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="12.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -152,7 +163,7 @@
         android:id="@+id/row_tx_3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -160,6 +171,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingEnd="8dp"
             android:orientation="vertical">
 
             <TextView
@@ -169,7 +181,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#F8FAFC"
-                android:textSize="12.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -179,14 +191,14 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#94A3B8"
-                android:textSize="10.5sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tv_tx3_amount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="12.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -195,7 +207,7 @@
         android:id="@+id/row_tx_4"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -203,6 +215,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingEnd="8dp"
             android:orientation="vertical">
 
             <TextView
@@ -212,7 +225,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#F8FAFC"
-                android:textSize="12.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -222,15 +235,14 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#94A3B8"
-                android:textSize="10.5sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tv_tx4_amount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="12.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
-

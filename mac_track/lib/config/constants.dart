@@ -31,6 +31,7 @@ class FirebaseConstants {
   static const String expenseTypesCollection = 'expenseTypes';
   static const String counterpartyCollection = 'counterparties';
   static const String salariesCollection = 'salaries';
+  static const String remindersCollection = 'reminders';
 
   // Firebase Fields
   static const String primaryIdField = 'id';

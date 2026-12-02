@@ -4,8 +4,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/models/reminder_item.dart';
 import 'package:mac_track/models/salary_schedule.dart';
 import 'package:mac_track/services/firebase_service.dart';
+import 'package:mac_track/services/flutter_local_notification_plugin.dart';
 import 'package:mac_track/services/home_widget_service.dart';
 
 /// Built-in Indian bank catalog used alongside/fallback for Firestore masters/banks.
@@ -53,6 +55,7 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   StreamSubscription<Map<String, dynamic>>? _userBanksSub;
   StreamSubscription<Map<String, dynamic>>? _expensesSub;
   StreamSubscription<Map<String, dynamic>>? _salariesSub;
+  StreamSubscription<Map<String, dynamic>>? _remindersSub;
   Timer? _salarySchedulerTimer;
 
   String _userEmail = '';
@@ -68,10 +71,12 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, dynamic> _rawUserBanks = {};
   Map<String, dynamic> _rawExpenses = {};
   Map<String, dynamic> _rawSalaries = {};
+  Map<String, dynamic> _rawReminders = {};
 
   List<UserBankItem> _userBanks = [];
   List<ExpenseItem> _expenses = [];
   List<SalarySchedule> _salaries = [];
+  List<ReminderItem> _reminders = [];
   Map<String, String> _categoryNameToId = {};
   Map<String, String> _categoryIdToName = {};
   String? _selectedBankId;
@@ -89,6 +94,9 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   List<UserBankItem> get userBanks => _userBanks;
   List<ExpenseItem> get expenses => _expenses;
   List<SalarySchedule> get salaries => _salaries;
+  List<ReminderItem> get reminders => _reminders;
+  int get activeRemindersCount =>
+      _reminders.where((r) => r.isActive && !r.isExpiredAt(DateTime.now())).length;
   String? get selectedBankId => _selectedBankId;
 
   SalarySchedule? get activeSalary {
@@ -168,6 +176,7 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       checkAndProcessDueSalary();
+      _deactivateExpiredReminders();
     }
   }
 
@@ -245,15 +254,18 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     _userBanksSub?.cancel();
     _expensesSub?.cancel();
     _salariesSub?.cancel();
+    _remindersSub?.cancel();
     _salarySchedulerTimer?.cancel();
 
     _userEmail = email;
     _rawUserBanks = {};
     _rawExpenses = {};
     _rawSalaries = {};
+    _rawReminders = {};
     _userBanks = [];
     _expenses = [];
     _salaries = [];
+    _reminders = [];
     _selectedBankId = null;
     _errorMessage = null;
     _expensesLoadedOnce = false;
@@ -311,6 +323,16 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
         _salariesLoadedOnce = true;
         _rebuildSalaries();
         checkAndProcessDueSalary();
+      },
+      onError: (_) {},
+    );
+
+    _remindersSub = _firebaseService
+        .streamGetAllData(email, FirebaseConstants.remindersCollection)
+        .listen(
+      (data) {
+        _rawReminders = data;
+        _rebuildReminders();
       },
       onError: (_) {},
     );
@@ -544,6 +566,82 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  void _rebuildReminders() {
+    final list = <ReminderItem>[];
+    _rawReminders.forEach((docId, value) {
+      if (value is Map<String, dynamic>) {
+        list.add(ReminderItem.fromMap(docId, value));
+      }
+    });
+    list.sort((a, b) {
+      if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    _reminders = list;
+    notifyListeners();
+    _deactivateExpiredReminders();
+  }
+
+  Future<void> _deactivateExpiredReminders() async {
+    if (_userEmail.isEmpty) return;
+    final now = DateTime.now();
+    for (final r in _reminders) {
+      if (r.isActive && r.isExpiredAt(now)) {
+        await Reminders.cancelReminder(r.id);
+        await _firebaseService.updateDocumentFieldString(
+          _userEmail,
+          FirebaseConstants.remindersCollection,
+          r.id,
+          'isActive',
+          false,
+        );
+      } else if (r.isActive) {
+        await Reminders.scheduleReminderItem(r);
+      }
+    }
+  }
+
+  Future<void> saveReminder(ReminderItem item) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.addData(
+      _userEmail,
+      item.id,
+      item.toMap(),
+      FirebaseConstants.remindersCollection,
+    );
+    if (item.isActive) {
+      await Reminders.scheduleReminderItem(item);
+    } else {
+      await Reminders.cancelReminder(item.id);
+    }
+  }
+
+  Future<void> toggleReminder(ReminderItem item, bool active) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    final updated = item.copyWith(isActive: active, updatedAt: DateTime.now());
+    await _firebaseService.addData(
+      _userEmail,
+      updated.id,
+      updated.toMap(),
+      FirebaseConstants.remindersCollection,
+    );
+    if (active) {
+      await Reminders.scheduleReminderItem(updated);
+    } else {
+      await Reminders.cancelReminder(updated.id);
+    }
+  }
+
+  Future<void> deleteReminderItem(String id) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await Reminders.cancelReminder(id);
+    await _firebaseService.deleteExpenseData(
+      _userEmail,
+      id,
+      FirebaseConstants.remindersCollection,
+    );
+  }
+
   Future<void> addOrUpdateExpense({
     String? documentId,
     required Map<String, dynamic> data,
@@ -616,6 +714,7 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     _userBanksSub?.cancel();
     _expensesSub?.cancel();
     _salariesSub?.cancel();
+    _remindersSub?.cancel();
     super.dispose();
   }
 }

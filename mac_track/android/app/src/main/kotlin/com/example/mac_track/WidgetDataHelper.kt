@@ -5,10 +5,18 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
+import kotlin.math.max
 
 object WidgetDataHelper {
     const val PREFS_NAME = "MacTrackWidgetPrefs"
@@ -52,17 +60,110 @@ object WidgetDataHelper {
         }
     }
 
+    private fun renderMiniChartBitmap(dailyJson: String, width: Int = 640, height: Int = 140): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val values = mutableListOf<Float>()
+        try {
+            val arr = JSONArray(dailyJson)
+            for (i in 0 until arr.length()) {
+                values.add(arr.optDouble(i, 0.0).toFloat())
+            }
+        } catch (_: Exception) {}
+
+        if (values.size < 2) {
+            values.clear()
+            values.addAll(listOf(0f, 0f, 0f, 0f, 0f))
+        }
+
+        val maxVal = max(values.maxOrNull() ?: 1f, 1f)
+        val padX = 12f
+        val padTop = 18f
+        val padBottom = 14f
+        val drawW = width - padX * 2f
+        val drawH = height - padTop - padBottom
+
+        // Subtle dashed horizontal grid lines
+        val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(26, 255, 255, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            pathEffect = DashPathEffect(floatArrayOf(12f, 12f), 0f)
+        }
+        canvas.drawLine(padX, padTop + drawH * 0.5f, width - padX, padTop + drawH * 0.5f, gridPaint)
+        canvas.drawLine(padX, padTop + drawH, width - padX, padTop + drawH, gridPaint)
+
+        val points = values.mapIndexed { idx, v ->
+            val x = padX + (idx.toFloat() / (values.size - 1)) * drawW
+            val y = padTop + drawH - ((v / maxVal) * drawH)
+            Pair(x, y)
+        }
+
+        val linePath = Path()
+        val fillPath = Path()
+        linePath.moveTo(points[0].first, points[0].second)
+        fillPath.moveTo(points[0].first, padTop + drawH)
+        fillPath.lineTo(points[0].first, points[0].second)
+
+        for (i in 0 until points.size - 1) {
+            val p0 = points[i]
+            val p1 = points[i + 1]
+            val midX = (p0.first + p1.first) / 2f
+            linePath.cubicTo(midX, p0.second, midX, p1.second, p1.first, p1.second)
+            fillPath.cubicTo(midX, p0.second, midX, p1.second, p1.first, p1.second)
+        }
+        fillPath.lineTo(points.last().first, padTop + drawH)
+        fillPath.close()
+
+        // Translucent fluorescent fill
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                0f, padTop, 0f, padTop + drawH,
+                intArrayOf(Color.argb(72, 232, 255, 89), Color.argb(0, 232, 255, 89)),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(fillPath, fillPaint)
+
+        // Outer glow stroke
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(70, 232, 255, 89)
+            style = Paint.Style.STROKE
+            strokeWidth = 12f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        canvas.drawPath(linePath, glowPaint)
+
+        // Core crisp fluorescent stroke
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(232, 255, 89)
+            style = Paint.Style.STROKE
+            strokeWidth = 4.5f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        canvas.drawPath(linePath, linePaint)
+
+        return bitmap
+    }
+
     fun updateBalanceWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val bankName = prefs.getString("bankName", "MacTrack") ?: "MacTrack"
         val monthLabel = prefs.getString("monthLabel", "This Month") ?: "This Month"
+        val monthBalance = prefs.getString("monthBalance", "₹0") ?: "₹0"
         val totalBalance = prefs.getString("totalBalance", "₹0") ?: "₹0"
         val monthOutflow = prefs.getString("monthOutflow", "₹0") ?: "₹0"
         val monthInflow = prefs.getString("monthInflow", "₹0") ?: "₹0"
 
         val views = RemoteViews(context.packageName, R.layout.widget_balance_summary)
         views.setTextViewText(R.id.tv_bank_month, "$bankName • $monthLabel")
-        views.setTextViewText(R.id.tv_total_balance, totalBalance)
+        views.setTextViewText(R.id.tv_total_sub, "Acct Bal: $totalBalance")
+        views.setTextViewText(R.id.tv_total_balance, monthBalance)
         views.setTextViewText(R.id.tv_month_outflow, monthOutflow)
         views.setTextViewText(R.id.tv_month_inflow, monthInflow)
 
@@ -80,14 +181,19 @@ object WidgetDataHelper {
 
     fun updateQuickActionsWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val netBalance = prefs.getString("netBalance", "₹0") ?: "₹0"
-        val savingsRate = prefs.getString("savingsRate", "Savings: 0%") ?: "Savings: 0%"
+        val bankName = prefs.getString("bankName", "MacTrack") ?: "MacTrack"
+        val monthLabel = prefs.getString("monthLabel", "This Month") ?: "This Month"
+        val totalBalance = prefs.getString("totalBalance", "₹0") ?: "₹0"
+        val savingsRate = prefs.getString("savingsRate", "Savings 0%") ?: "Savings 0%"
         val nextSalary = prefs.getString("nextSalary", "No active salary") ?: "No active salary"
+        val dailyJson = prefs.getString("dailySpendJson", "[]") ?: "[]"
 
         val views = RemoteViews(context.packageName, R.layout.widget_quick_actions)
-        views.setTextViewText(R.id.tv_net_balance, netBalance)
+        views.setTextViewText(R.id.tv_quick_subtitle, "$bankName • $monthLabel")
+        views.setTextViewText(R.id.tv_net_balance, totalBalance)
         views.setTextViewText(R.id.tv_savings_rate, savingsRate)
         views.setTextViewText(R.id.tv_next_salary, nextSalary)
+        views.setImageViewBitmap(R.id.iv_quick_chart, renderMiniChartBitmap(dailyJson))
 
         views.setOnClickPendingIntent(
             R.id.widget_quick_root,
@@ -111,13 +217,17 @@ object WidgetDataHelper {
 
     fun updateRecentTransactionsWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val bankName = prefs.getString("bankName", "MacTrack") ?: "MacTrack"
         val monthLabel = prefs.getString("monthLabel", "This Month") ?: "This Month"
+        val totalBalance = prefs.getString("totalBalance", "₹0") ?: "₹0"
         val monthOutflow = prefs.getString("monthOutflow", "₹0") ?: "₹0"
         val recentJson = prefs.getString("recentTxnsJson", "[]") ?: "[]"
+        val dailyJson = prefs.getString("dailySpendJson", "[]") ?: "[]"
 
         val views = RemoteViews(context.packageName, R.layout.widget_recent_transactions)
-        views.setTextViewText(R.id.tv_recent_header, "$monthLabel • Recent")
-        views.setTextViewText(R.id.tv_recent_sub, "Spent: $monthOutflow")
+        views.setTextViewText(R.id.tv_recent_header, "$bankName • $monthLabel")
+        views.setTextViewText(R.id.tv_recent_sub, "Bal: $totalBalance • Spent: $monthOutflow")
+        views.setImageViewBitmap(R.id.iv_recent_chart, renderMiniChartBitmap(dailyJson))
 
         val rowIds = intArrayOf(R.id.row_tx_1, R.id.row_tx_2, R.id.row_tx_3, R.id.row_tx_4)
         val titleIds = intArrayOf(R.id.tv_tx1_title, R.id.tv_tx2_title, R.id.tv_tx3_title, R.id.tv_tx4_title)
@@ -151,7 +261,7 @@ object WidgetDataHelper {
                     views.setTextViewText(amountIds[i], amount)
                     views.setTextColor(
                         amountIds[i],
-                        Color.parseColor(if (isDeposit) "#34D399" else "#F87171")
+                        Color.parseColor(if (isDeposit) "#00F5D4" else "#E8FF59")
                     )
                 } else {
                     views.setViewVisibility(rowIds[i], View.GONE)
@@ -171,4 +281,3 @@ object WidgetDataHelper {
         manager.updateAppWidget(widgetId, views)
     }
 }
-

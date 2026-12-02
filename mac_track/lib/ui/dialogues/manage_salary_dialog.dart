@@ -7,6 +7,7 @@ import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/curved_toggle_button.dart';
 import 'package:mac_track/ui/components/toast.dart';
 import 'package:mac_track/ui/theme.dart';
+import 'package:mac_track/ui/widgets/app_dropdown_field.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
 import 'package:provider/provider.dart';
 
@@ -603,7 +604,6 @@ class _SalaryEditorDialogState extends State<_SalaryEditorDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Salary Label',
                   counterText: '',
-                  border: OutlineInputBorder(),
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty)
                     ? 'Enter a salary label'
@@ -617,7 +617,6 @@ class _SalaryEditorDialogState extends State<_SalaryEditorDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Monthly Amount',
                   prefixText: '₹ ',
-                  border: OutlineInputBorder(),
                 ),
                 validator: (v) {
                   final n = num.tryParse((v ?? '').trim());
@@ -627,63 +626,40 @@ class _SalaryEditorDialogState extends State<_SalaryEditorDialog> {
               ),
               const SizedBox(height: 12),
               if (banks.isNotEmpty)
-                DropdownButtonFormField<String>(
-                  initialValue: _bankId,
-                  dropdownColor: theme.dialogTheme.backgroundColor,
-                  decoration: const InputDecoration(
-                    labelText: 'Deposit Bank Account',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: banks.map((b) {
-                    return DropdownMenuItem(
-                      value: b.bankId,
-                      child: Row(
-                        children: [
-                          BankBadge(bankName: b.name, size: 22),
-                          const SizedBox(width: 8),
-                          Text(b.name, style: theme.textTheme.bodyMedium),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _bankId = v);
-                  },
+                AppDropdownField<String>(
+                  label: 'Deposit Bank Account',
+                  value: _bankId,
+                  items: banks
+                      .map((b) => AppDropdownItem<String>(
+                            value: b.bankId,
+                            label: b.name,
+                            leading: BankBadge(bankName: b.name, size: 22),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setState(() => _bankId = v),
                 ),
               const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: _dayOfMonth,
-                      dropdownColor: theme.dialogTheme.backgroundColor,
-                      decoration: const InputDecoration(
-                        labelText: 'Day of Month',
-                        border: OutlineInputBorder(),
-                      ),
+                    child: AppDropdownField<int>(
+                      label: 'Day of Month',
+                      value: _dayOfMonth,
                       items: List.generate(31, (i) {
                         final day = i + 1;
-                        return DropdownMenuItem(
+                        return AppDropdownItem<int>(
                           value: day,
-                          child: Text(
-                            day >= 29 ? '$day (or month end)' : 'Day $day',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          label: day >= 29 ? 'Day $day (month end)' : 'Day $day',
                         );
                       }),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _dayOfMonth = v);
-                      },
+                      onChanged: (v) => setState(() => _dayOfMonth = v),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 15),
                       ),
                       onPressed: () async {
                         final picked = await showTimePicker(

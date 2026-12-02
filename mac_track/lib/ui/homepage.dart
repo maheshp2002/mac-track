@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/components/animated_chip.dart';
 import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
@@ -166,12 +167,12 @@ class HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton.icon(
+                  child: ElevatedButton.icon(
                     onPressed: () {
                       Navigator.of(dialogCtx).pop();
                       _showAddBankDialog(appData);
                     },
-                    icon: const Icon(Icons.add_rounded),
+                    icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Add New Bank'),
                   ),
                 ),
@@ -249,22 +250,19 @@ class HomePageState extends State<HomePage> {
                     Text('Categories', style: theme.textTheme.labelSmall),
                     const SizedBox(height: 8),
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: appData.categoryNames.map((catName) {
                         final isSelected = tempCategories.contains(catName);
-                        return FilterChip(
-                          label: Text(catName),
+                        return AppAnimatedChip(
+                          label: catName,
                           selected: isSelected,
-                          selectedColor:
-                              AppColors.secondaryGreen.withValues(alpha: 0.2),
-                          checkmarkColor: AppColors.secondaryGreen,
-                          onSelected: (val) {
+                          onTap: () {
                             setDialogState(() {
-                              if (val) {
-                                tempCategories.add(catName);
-                              } else {
+                              if (isSelected) {
                                 tempCategories.remove(catName);
+                              } else {
+                                tempCategories.add(catName);
                               }
                             });
                           },

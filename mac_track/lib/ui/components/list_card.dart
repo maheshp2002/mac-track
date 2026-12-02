@@ -36,7 +36,7 @@ class ListCard extends StatelessWidget {
           color: isSelected
               ? AppColors.secondaryGreen
               : (custom?.cardBorderColor ?? Colors.transparent),
-          width: isSelected ? 1.2 : 1,
+          width: isSelected ? 1.1 : 0.7,
         ),
       ),
       child: Row(

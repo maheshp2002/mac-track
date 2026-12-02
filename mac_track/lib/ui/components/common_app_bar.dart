@@ -1,8 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
+import 'package:mac_track/ui/dialogues/reminders_list_dialog.dart';
 import 'package:mac_track/ui/sign.dart';
+import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
 import 'package:provider/provider.dart';
 
@@ -68,10 +71,20 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
     }
   }
 
+  static String formatBadgeCount(int count) {
+    if (count >= 10000000) return '${count ~/ 10000000}Cr';
+    if (count >= 100000) return '${count ~/ 100000}L';
+    if (count >= 1000) return '${count ~/ 1000}K';
+    if (count >= 100) return '99+';
+    return '$count';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeManager = Provider.of<ThemeManager>(context);
+    final activeReminders =
+        Provider.of<AppDataProvider?>(context)?.activeRemindersCount ?? 0;
 
     return AppBar(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -123,12 +136,52 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
             ]
           : [
               if (extraActions != null) ...extraActions!,
-              if (onAdvancedFilterDialog != null)
-                IconButton(
-                  icon: const Icon(Icons.tune_rounded, size: 22),
-                  tooltip: 'Filter',
-                  onPressed: onAdvancedFilterDialog,
-                ),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.notifications_none_rounded, size: 22),
+                    tooltip: 'Reminders',
+                    onPressed: () {
+                      showDialog(
+                        context: context,
+                        builder: (_) => const RemindersListDialog(),
+                      );
+                    },
+                  ),
+                  if (activeReminders > 0)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(
+                            color: AppColors.danger,
+                            shape: BoxShape.circle,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Text(
+                                formatBadgeCount(activeReminders),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               PopupMenuButton<String>(
                 color: theme.dialogTheme.backgroundColor,
                 icon: const Icon(Icons.more_vert_rounded),
@@ -173,6 +226,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                     return PopupMenuItem<String>(
                       value: item["value"] as String,
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             item["icon"] as IconData,
@@ -180,9 +234,13 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                             color: theme.iconTheme.color,
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            item["label"] as String,
-                            style: theme.textTheme.bodyMedium,
+                          Flexible(
+                            child: Text(
+                              item["label"] as String,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium,
+                            ),
                           ),
                         ],
                       ),

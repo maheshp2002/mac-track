@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
+import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/floating_bottom_nav.dart';
+import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
+import 'package:provider/provider.dart';
 
 void main() {
   testWidgets('FloatingBottomNav renders all 4 tabs and Add action',
@@ -89,5 +92,41 @@ void main() {
     expect(pickedRange, isNotNull);
     expect(pickedRange!.start.day, 5);
     expect(pickedRange!.end.day, 15);
+  });
+
+  testWidgets('CommonAppBar puts filter in More menu, hides reminders in More, and formats badge',
+      (WidgetTester tester) async {
+    expect(CommonAppBar.formatBadgeCount(5), '5');
+    expect(CommonAppBar.formatBadgeCount(120), '99+');
+    expect(CommonAppBar.formatBadgeCount(1500), '1K');
+    expect(CommonAppBar.formatBadgeCount(200000), '2L');
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => ThemeManager(),
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            appBar: CommonAppBar(
+              title: 'MacTrack',
+              onAdvancedFilterDialog: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Filter icon must NOT be outside in topbar
+    expect(find.byIcon(Icons.tune_rounded), findsNothing);
+    // Bell icon IS outside in topbar
+    expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+
+    // Open More menu
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Filter Transactions'), findsOneWidget);
+    expect(find.textContaining('Reminders'), findsNothing);
   });
 }
