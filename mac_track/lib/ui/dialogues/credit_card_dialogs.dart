@@ -487,8 +487,11 @@ class _PayCreditCardDialogState extends State<PayCreditCardDialog> {
     final cycleItems = _cycleDueMonths.map((dt) {
       final key = CreditCardItem.monthKey(dt);
       final due = widget.card.dueDateForMonth(dt.year, dt.month);
-      final settled = widget.card.isCycleSettled(key);
-      final suffix = settled ? ' (Already Settled)' : '';
+      final paidEarly = widget.card.isCycleEarlyPaid(key);
+      final paid = widget.card.isCycleSettled(key);
+      final suffix = paidEarly
+          ? ' (Paid Early - Auto-Pay Skipped)'
+          : (paid ? ' (Bill Paid)' : '');
       return AppDropdownItem<String>(
         value: key,
         label: '${DateFormat('dd MMM yyyy').format(due)}$suffix',

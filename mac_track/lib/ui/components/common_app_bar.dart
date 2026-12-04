@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
+import 'package:mac_track/ui/dialogues/backup_restore_dialog.dart';
 import 'package:mac_track/ui/dialogues/reminders_list_dialog.dart';
 import 'package:mac_track/ui/sign.dart';
 import 'package:mac_track/ui/theme.dart';
@@ -22,6 +23,8 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onSearch;
   final bool isSearchActive;
   final VoidCallback? onAdvancedFilterDialog;
+  final VoidCallback? onClearAllFilters;
+  final bool hasActiveFilters;
   final List<Widget>? extraActions;
 
   const CommonAppBar({
@@ -36,6 +39,8 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.onSearch,
     this.isSearchActive = false,
     this.onAdvancedFilterDialog,
+    this.onClearAllFilters,
+    this.hasActiveFilters = false,
     this.extraActions,
   });
 
@@ -190,8 +195,17 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                     case "filter":
                       onAdvancedFilterDialog?.call();
                       break;
+                    case "clear_filters":
+                      onClearAllFilters?.call();
+                      break;
                     case "theme":
                       themeManager.toggleTheme();
+                      break;
+                    case "backup":
+                      showDialog(
+                        context: context,
+                        builder: (_) => const BackupRestoreDialog(),
+                      );
                       break;
                     case "logout":
                       _signOutAlert(context, theme);
@@ -205,6 +219,14 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                         "value": "filter",
                         "label": "Filter Transactions",
                         "icon": Icons.tune_rounded,
+                        "enabled": true,
+                      },
+                    if (onClearAllFilters != null)
+                      {
+                        "value": "clear_filters",
+                        "label": "Clear All Filters",
+                        "icon": Icons.filter_alt_off_rounded,
+                        "enabled": hasActiveFilters,
                       },
                     {
                       "value": "theme",
@@ -216,6 +238,11 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                           : Icons.dark_mode_rounded,
                     },
                     {
+                      "value": "backup",
+                      "label": "Backup & Restore",
+                      "icon": Icons.cloud_sync_outlined,
+                    },
+                    {
                       "value": "logout",
                       "label": "Sign Out",
                       "icon": Icons.logout_rounded,
@@ -223,15 +250,19 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                   ];
 
                   return items.map((item) {
+                    final isEnabled = (item["enabled"] as bool?) ?? true;
                     return PopupMenuItem<String>(
                       value: item["value"] as String,
+                      enabled: isEnabled,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             item["icon"] as IconData,
                             size: 20,
-                            color: theme.iconTheme.color,
+                            color: isEnabled
+                                ? theme.iconTheme.color
+                                : theme.iconTheme.color?.withValues(alpha: 0.35),
                           ),
                           const SizedBox(width: 10),
                           Flexible(
@@ -239,7 +270,12 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                               item["label"] as String,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: isEnabled
+                                    ? null
+                                    : theme.textTheme.bodyMedium?.color
+                                        ?.withValues(alpha: 0.4),
+                              ),
                             ),
                           ),
                         ],

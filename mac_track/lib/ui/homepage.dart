@@ -786,8 +786,12 @@ class HomePageState extends State<HomePage> {
         ? 'In: ${inr.format(monthInflows)}'
         : 'In: ${inr.format(totalDeposits)}';
 
-    final hasActiveFilters =
-        _selectedCategories.isNotEmpty || _selectedDateRange != null;
+    final hasAnyClearableFilter = _selectedCategories.isNotEmpty ||
+        _selectedDateRange != null ||
+        _selectedQuarter != null ||
+        _selectedFilterType != null ||
+        _searchQuery.isNotEmpty ||
+        _isSearchMode;
 
     return Scaffold(
       extendBody: true,
@@ -807,6 +811,19 @@ class HomePageState extends State<HomePage> {
           });
         },
         onAdvancedFilterDialog: () => _openAdvancedFilterDialog(appData),
+        hasActiveFilters: hasAnyClearableFilter,
+        onClearAllFilters: () {
+          setState(() {
+            _selectedCategories.clear();
+            _selectedDateRange = null;
+            _selectedQuarter = null;
+            _selectedFilterType = null;
+            _searchController.clear();
+            _searchQuery = '';
+            _isSearchMode = false;
+          });
+          showToast('All filters cleared');
+        },
         onExitSelection: _exitSelectionMode,
         onToggleSelectAll: () {
           setState(() {
@@ -983,32 +1000,6 @@ class HomePageState extends State<HomePage> {
                     },
                   ),
                   ),
-                  if (hasActiveFilters)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Filtered: ${_selectedCategories.isNotEmpty ? _selectedCategories.join(", ") : (_selectedQuarter != null ? 'Q$_selectedQuarter $_selectedQuarterYear' : "Custom Date Range")}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              setState(() {
-                                _selectedCategories.clear();
-                                _selectedDateRange = null;
-                                _selectedQuarter = null;
-                              });
-                            },
-                            child: const Text('Clear'),
-                          ),
-                        ],
-                      ),
-                    ),
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Row(

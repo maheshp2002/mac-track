@@ -1,9 +1,12 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/credit_card_item.dart';
 import 'package:mac_track/models/emi_plan.dart';
 import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/services/account_backup_service.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
@@ -12,6 +15,7 @@ import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
+import 'package:mac_track/ui/widgets/credit_card_wallet_view.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -107,6 +111,7 @@ void main() {
     expect(CommonAppBar.formatBadgeCount(1500), '1K');
     expect(CommonAppBar.formatBadgeCount(200000), '2L');
 
+    bool cleared = false;
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (_) => ThemeManager(),
@@ -116,6 +121,8 @@ void main() {
             appBar: CommonAppBar(
               title: 'MacTrack',
               onAdvancedFilterDialog: () {},
+              hasActiveFilters: true,
+              onClearAllFilters: () => cleared = true,
             ),
           ),
         ),
@@ -133,7 +140,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Filter Transactions'), findsOneWidget);
+    expect(find.text('Clear All Filters'), findsOneWidget);
+    expect(find.text('Backup & Restore'), findsOneWidget);
     expect(find.textContaining('Reminders'), findsNothing);
+
+    await tester.tap(find.text('Clear All Filters'));
+    await tester.pumpAndSettle();
+    expect(cleared, isTrue);
   });
 
   testWidgets(
@@ -410,5 +423,226 @@ void main() {
 
     await tester.tap(find.text('Clear All'));
     expect(cleared, isTrue);
+  });
+
+  testWidgets('CreditCardWalletView stacks cards, flips without Pay on back, and shows bottom panel',
+      (WidgetTester tester) async {
+    final now = DateTime(2026, 12, 5);
+    final cards = [
+      CreditCardItem(
+        id: 'c1',
+        cardName: 'Axis Ace',
+        bankId: 'axis',
+        issuerName: 'Axis Bank',
+        defaultSettlementBankId: 'hdfc',
+        monthlyLimit: 100000,
+        billGenDay: 15,
+        dueDay: 5,
+        autoPayEnabled: true,
+        autoPayMode: CreditCardItem.payModeFull,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      CreditCardItem(
+        id: 'c2',
+        cardName: 'Swiggy Card',
+        bankId: AppConstants.otherCategory,
+        issuerName: 'Swiggy',
+        defaultSettlementBankId: 'hdfc',
+        monthlyLimit: 50000,
+        billGenDay: 20,
+        dueDay: 8,
+        autoPayEnabled: false,
+        autoPayMode: CreditCardItem.payModeFull,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: CreditCardWalletView(
+              cards: cards,
+              expenses: const [],
+              emiPlans: const [],
+              totalOutstanding: 0,
+              inr: NumberFormat.currency(
+                locale: AppConstants.englishIndiaLocale,
+                symbol: AppConstants.rupeesSymbol,
+                decimalDigits: 0,
+              ),
+              ledgerResolver: (c) => CreditCardLedger.computeForCard(
+                card: c,
+                expenses: const [],
+              ),
+              bankNameResolver: (id) => id.toUpperCase(),
+              onPayCard: (_) {},
+              onEditCard: (_) {},
+              onDeleteCard: (_) {},
+              onAddCard: () {},
+              onOpenEmisTab: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final firstCard = find.byKey(const ValueKey('wallet_card_c1'));
+    expect(find.text('Swipe card • 1/2'), findsOneWidget);
+    expect(find.text('INFO LIMIT'), findsOneWidget);
+    expect(find.text('RECENT'), findsOneWidget);
+    expect(
+      find.descendant(of: firstCard, matching: find.text('Pay now')),
+      findsOneWidget,
+    );
+
+    // Flip active front card -> back shows Edit & Delete, NO Pay now on back
+    await tester.tap(
+      find.descendant(of: firstCard, matching: find.text('Tap card to flip')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: firstCard, matching: find.text('Edit')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: firstCard, matching: find.text('Delete')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: firstCard, matching: find.text('Pay now')),
+      findsNothing,
+    );
+
+    // Swiping down moves card into wallet and switches to card 2/2
+    await tester.drag(firstCard, const Offset(0, 130));
+    await tester.pumpAndSettle();
+    expect(find.text('Swipe card • 2/2'), findsOneWidget);
+
+    // Swiping up smoothly brings card 1/2 back from wallet
+    await tester.drag(find.byKey(const ValueKey('wallet_card_c2')), const Offset(0, -130));
+    await tester.pumpAndSettle();
+    expect(find.text('Swipe card • 1/2'), findsOneWidget);
+  });
+
+  test('AccountBackupService performs lossless round-trip of all collections and Timestamps', () {
+    final now = DateTime(2026, 12, 5, 10, 30);
+    final rawCollections = <String, Map<String, Map<String, dynamic>>>{
+      FirebaseConstants.userBankCollection: {
+        'bank_1': {
+          'bankId': 'hdfc',
+          'bankName': 'HDFC Bank',
+          'isPrimary': true,
+          'timestamp': Timestamp.fromDate(now),
+        },
+      },
+      FirebaseConstants.creditCardsCollection: {
+        'cc_1': {
+          'cardName': 'Axis Ace',
+          'bankId': 'axis',
+          'issuerName': 'Axis Bank',
+          'monthlyLimit': 150000.0,
+          'billGenDay': 15,
+          'dueDay': 5,
+          'autoPayEnabled': true,
+          'autoPayMode': 'full',
+          'settledMonths': {
+            '2026-12': {
+              'amount': 4500.0,
+              'early': true,
+              'paidAt': Timestamp.fromDate(now),
+            },
+          },
+          'createdAt': Timestamp.fromDate(now),
+          'updatedAt': Timestamp.fromDate(now),
+        },
+      },
+      FirebaseConstants.emiPlansCollection: {
+        'emi_1': {
+          'title': 'Trip EMI',
+          'totalAmount': 30000.0,
+          'monthlyAmount': 5000.0,
+          'tenureMonths': 6,
+          'paidInstallments': 1,
+          'creditCardId': 'cc_1',
+          'startDate': Timestamp.fromDate(now),
+          'isActive': true,
+        },
+      },
+      FirebaseConstants.expenseCollection: {
+        'exp_1': {
+          'amount': 2400.5,
+          'bankId': 'hdfc',
+          'expense': 'Goa Trip Hotel',
+          'expenseCategory': 'trip',
+          'transactionType': AppConstants.transactionTypeCreditExpense,
+          'creditCardId': 'cc_1',
+          'creditCardName': 'Axis Ace',
+          'timestamp': Timestamp.fromDate(now),
+        },
+      },
+      FirebaseConstants.salariesCollection: {
+        'sal_1': {
+          'title': 'Salary',
+          'amount': 95000.0,
+          'bankId': 'hdfc',
+          'dayOfMonth': 1,
+          'isActive': true,
+          'createdAt': Timestamp.fromDate(now),
+        },
+      },
+      FirebaseConstants.remindersCollection: {
+        'rem_1': {
+          'reminderName': 'Rent',
+          'repetition': 'Monthly',
+          'scheduledTime': Timestamp.fromDate(now),
+          'isActive': true,
+        },
+      },
+      FirebaseConstants.counterpartyCollection: {
+        'cp_1': {'name': 'Rahul', 'phone': '9999999999'},
+      },
+    };
+
+    final encoded = AccountBackupService.encodeBackupJson(
+      sourceEmail: 'old@gmail.com',
+      collections: rawCollections,
+      preferences: {'selectedBankId': 'hdfc', 'themeMode': 'dark'},
+      exportedAt: now,
+    );
+
+    final decoded = AccountBackupService.decodeBackupJson(encoded);
+    expect(decoded.sourceEmail, 'old@gmail.com');
+    expect(decoded.totalDocumentCount, 7);
+    expect(decoded.preferences['selectedBankId'], 'hdfc');
+    expect(decoded.preferences['themeMode'], 'dark');
+
+    final restoredCard =
+        decoded.collections[FirebaseConstants.creditCardsCollection]!['cc_1']!;
+    expect(restoredCard['cardName'], 'Axis Ace');
+    expect(restoredCard['createdAt'], isA<Timestamp>());
+    expect(
+      (restoredCard['createdAt'] as Timestamp).toDate(),
+      now,
+    );
+    expect(
+      ((restoredCard['settledMonths'] as Map)['2026-12'] as Map)['paidAt'],
+      isA<Timestamp>(),
+    );
+
+    final restoredExp =
+        decoded.collections[FirebaseConstants.expenseCollection]!['exp_1']!;
+    expect(restoredExp['amount'], 2400.5);
+    expect(restoredExp['creditCardId'], 'cc_1');
+
+    expect(
+      () => AccountBackupService.decodeBackupJson('{"format":"other"}'),
+      throwsFormatException,
+    );
   });
 }

@@ -470,4 +470,86 @@ class FirebaseService {
 
     await batch.commit();
   }
+
+  /// Fetches raw Firestore snapshots for every subcollection belonging to [userEmail].
+  Future<Map<String, Map<String, Map<String, dynamic>>>>
+      fetchAllUserCollections({
+    required String userEmail,
+    required List<String> collectionNames,
+  }) async {
+    final userDoc =
+        _firestore.collection(FirebaseConstants.usersCollection).doc(userEmail);
+
+    final snapshots = await Future.wait(
+      collectionNames.map((name) => userDoc.collection(name).get()),
+    );
+
+    final result = <String, Map<String, Map<String, dynamic>>>{};
+    for (int i = 0; i < collectionNames.length; i++) {
+      final docsMap = <String, Map<String, dynamic>>{};
+      for (final doc in snapshots[i].docs) {
+        docsMap[doc.id] = doc.data();
+      }
+      result[collectionNames[i]] = docsMap;
+    }
+    return result;
+  }
+
+  /// Restores [collections] into [userEmail] preserving every exact document ID.
+  /// When [replaceExisting] is true, clears existing documents in those collections first.
+  Future<void> restoreAllUserCollections({
+    required String userEmail,
+    required Map<String, Map<String, Map<String, dynamic>>> collections,
+    required List<String> collectionNames,
+    required bool replaceExisting,
+  }) async {
+    const int chunkSize = 400;
+    final userDoc =
+        _firestore.collection(FirebaseConstants.usersCollection).doc(userEmail);
+
+    if (replaceExisting) {
+      final existingSnaps = await Future.wait(
+        collectionNames.map((name) => userDoc.collection(name).get()),
+      );
+      final deleteRefs = <DocumentReference<Map<String, dynamic>>>[];
+      for (final snap in existingSnaps) {
+        for (final doc in snap.docs) {
+          deleteRefs.add(doc.reference);
+        }
+      }
+      for (int i = 0; i < deleteRefs.length; i += chunkSize) {
+        final chunk = deleteRefs.sublist(
+          i,
+          i + chunkSize > deleteRefs.length ? deleteRefs.length : i + chunkSize,
+        );
+        final batch = _firestore.batch();
+        for (final ref in chunk) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+    }
+
+    final writeOps = <MapEntry<DocumentReference<Map<String, dynamic>>, Map<String, dynamic>>>[];
+    for (final colName in collectionNames) {
+      final docs = collections[colName];
+      if (docs == null || docs.isEmpty) continue;
+      final colRef = userDoc.collection(colName);
+      docs.forEach((docId, data) {
+        writeOps.add(MapEntry(colRef.doc(docId), data));
+      });
+    }
+
+    for (int i = 0; i < writeOps.length; i += chunkSize) {
+      final chunk = writeOps.sublist(
+        i,
+        i + chunkSize > writeOps.length ? writeOps.length : i + chunkSize,
+      );
+      final batch = _firestore.batch();
+      for (final entry in chunk) {
+        batch.set(entry.key, entry.value);
+      }
+      await batch.commit();
+    }
+  }
 }

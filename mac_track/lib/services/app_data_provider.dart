@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
@@ -9,6 +11,7 @@ import 'package:mac_track/models/emi_plan.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/models/reminder_item.dart';
 import 'package:mac_track/models/salary_schedule.dart';
+import 'package:mac_track/services/account_backup_service.dart';
 import 'package:mac_track/services/firebase_service.dart';
 import 'package:mac_track/services/flutter_local_notification_plugin.dart';
 import 'package:mac_track/services/home_widget_service.dart';
@@ -1144,6 +1147,60 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
       // Retry on next stream/lifecycle tick
     } finally {
       _isProcessingAutoEmi = false;
+    }
+  }
+
+  Future<Uint8List> exportFullAccountBackupBytes({
+    String? themeModeName,
+  }) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    final rawCollections = await _firebaseService.fetchAllUserCollections(
+      userEmail: _userEmail,
+      collectionNames: AccountBackupService.allUserCollections,
+    );
+    final jsonString = AccountBackupService.encodeBackupJson(
+      sourceEmail: _userEmail,
+      collections: rawCollections,
+      preferences: {
+        if (_selectedBankId != null) 'selectedBankId': _selectedBankId,
+        if (themeModeName != null) 'themeMode': themeModeName,
+      },
+    );
+    return Uint8List.fromList(utf8.encode(jsonString));
+  }
+
+  Future<void> importFullAccountBackup(
+    AccountBackupPayload payload, {
+    required bool replaceExisting,
+  }) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+
+    if (replaceExisting) {
+      for (final r in _reminders) {
+        await Reminders.cancelReminder(r.id);
+      }
+    }
+
+    await _firebaseService.restoreAllUserCollections(
+      userEmail: _userEmail,
+      collections: payload.collections,
+      collectionNames: AccountBackupService.allUserCollections,
+      replaceExisting: replaceExisting,
+    );
+
+    final prefBankId = payload.preferences['selectedBankId']?.toString();
+    if (prefBankId != null && prefBankId.isNotEmpty) {
+      _selectedBankId = prefBankId;
+    }
+
+    final restoredReminders =
+        payload.collections[FirebaseConstants.remindersCollection] ?? const {};
+    final now = DateTime.now();
+    for (final entry in restoredReminders.entries) {
+      final item = ReminderItem.fromMap(entry.key, entry.value);
+      if (item.isActive && !item.isExpiredAt(now)) {
+        await Reminders.scheduleReminderItem(item);
+      }
     }
   }
 

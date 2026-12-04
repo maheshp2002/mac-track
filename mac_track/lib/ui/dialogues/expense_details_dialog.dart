@@ -199,7 +199,7 @@ Sent via MacTrack
           block(
             "Credit Card",
             item.isCreditExpense
-                ? '${item.creditCardName!} (Settled on due date)'
+                ? '${item.creditCardName!} (Paid on due date)'
                 : item.creditCardName!,
           ),
         ],
