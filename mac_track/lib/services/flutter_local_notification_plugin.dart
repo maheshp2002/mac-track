@@ -105,26 +105,28 @@ class Reminders {
     required NotificationDetails details,
     DateTimeComponents? matchDateTimeComponents,
   }) async {
-    try {
-      await flutterLocalNotificationsPlugin.zonedSchedule(
-        id,
-        title,
-        body,
-        scheduledTime,
-        details,
-        matchDateTimeComponents: matchDateTimeComponents,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-    } catch (_) {
-      await flutterLocalNotificationsPlugin.zonedSchedule(
-        id,
-        title,
-        body,
-        scheduledTime,
-        details,
-        matchDateTimeComponents: matchDateTimeComponents,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      );
+    // Prefer alarmClock so Samsung One UI / Android delivers reminders reliably
+    // even when the app is swiped from recents or in low-power mode.
+    const modes = [
+      AndroidScheduleMode.alarmClock,
+      AndroidScheduleMode.exactAllowWhileIdle,
+      AndroidScheduleMode.inexactAllowWhileIdle,
+    ];
+    for (int i = 0; i < modes.length; i++) {
+      try {
+        await flutterLocalNotificationsPlugin.zonedSchedule(
+          id,
+          title,
+          body,
+          scheduledTime,
+          details,
+          matchDateTimeComponents: matchDateTimeComponents,
+          androidScheduleMode: modes[i],
+        );
+        return;
+      } catch (_) {
+        if (i == modes.length - 1) rethrow;
+      }
     }
   }
 

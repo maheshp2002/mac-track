@@ -21,8 +21,23 @@ class Insight extends StatefulWidget {
 }
 
 class InsightState extends State<Insight> {
-  int _periodIndex = 1; // 0 = Weekly, 1 = Monthly, 2 = Yearly
+  int _periodIndex = 1; // 0 = Weekly, 1 = Monthly, 2 = Quarterly, 3 = Yearly
   String _selectedBankFilter = AppConstants.allItem;
+  String _selectedCardFilter = AppConstants.allItem;
+
+  static const String _cashOnlyFilter = '__cash_only__';
+
+  Widget _badgeIcon(IconData icon, Color color) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Icon(icon, size: 12, color: color),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,10 +54,28 @@ class InsightState extends State<Insight> {
       _selectedBankFilter = AppConstants.allItem;
     }
 
+    final validCardIds = {
+      AppConstants.allItem,
+      _cashOnlyFilter,
+      ...appData.creditCards.map((c) => c.id),
+    };
+    if (!validCardIds.contains(_selectedCardFilter)) {
+      _selectedCardFilter = AppConstants.allItem;
+    }
+
     final now = DateTime.now();
     final bankFiltered = appData.expenses.where((e) {
-      if (_selectedBankFilter == AppConstants.allItem) return true;
-      return e.bankId == _selectedBankFilter;
+      if (_selectedBankFilter != AppConstants.allItem &&
+          e.bankId != _selectedBankFilter) {
+        return false;
+      }
+      if (_selectedCardFilter == _cashOnlyFilter) {
+        return !e.isCreditExpense && !e.isCardBillSettlement;
+      }
+      if (_selectedCardFilter != AppConstants.allItem) {
+        return e.creditCardId == _selectedCardFilter;
+      }
+      return true;
     }).toList();
 
     final periodFiltered = bankFiltered.where((e) {
@@ -52,6 +85,11 @@ class InsightState extends State<Insight> {
         return !e.timestamp.isBefore(weekAgo);
       } else if (_periodIndex == 1) {
         return e.timestamp.month == now.month && e.timestamp.year == now.year;
+      } else if (_periodIndex == 2) {
+        final qStartMonth = ((now.month - 1) ~/ 3) * 3 + 1;
+        final qStart = DateTime(now.year, qStartMonth, 1);
+        final qEnd = DateTime(now.year, qStartMonth + 3, 0, 23, 59, 59);
+        return !e.timestamp.isBefore(qStart) && !e.timestamp.isAfter(qEnd);
       } else {
         return e.timestamp.year == now.year;
       }
@@ -78,33 +116,78 @@ class InsightState extends State<Insight> {
           ),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
           children: [
+            Center(
+              child: CurvedToggleButton(
+                selectedIndex: _periodIndex,
+                labels: const ['Weekly', 'Monthly', 'Quarterly', 'Yearly'],
+                onChanged: (idx) => setState(() => _periodIndex = idx),
+              ),
+            ),
+            const SizedBox(height: 12),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                CurvedToggleButton(
-                  selectedIndex: _periodIndex,
-                  labels: const ['Weekly', 'Monthly', 'Yearly'],
-                  onChanged: (idx) => setState(() => _periodIndex = idx),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
+                Expanded(
                   child: AppDropdownField<String>(
                     label: 'Bank',
                     compact: true,
                     value: _selectedBankFilter,
                     items: [
-                      const AppDropdownItem(
+                      AppDropdownItem(
                         value: AppConstants.allItem,
                         label: 'All Banks',
+                        leading: _badgeIcon(
+                          Icons.account_balance_rounded,
+                          AppColors.secondaryGreen,
+                        ),
                       ),
-                      ...appData.userBanks.map((bank) => AppDropdownItem(
-                            value: bank.bankId,
-                            label: bank.name,
-                            leading: BankBadge(bankName: bank.name, size: 20),
-                          )),
+                      ...appData.userBanks.map(
+                        (bank) => AppDropdownItem(
+                          value: bank.bankId,
+                          label: bank.name,
+                          leading: BankBadge(bankName: bank.name, size: 20),
+                        ),
+                      ),
                     ],
                     onChanged: (val) =>
                         setState(() => _selectedBankFilter = val),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: AppDropdownField<String>(
+                    label: 'Credit Card',
+                    compact: true,
+                    value: _selectedCardFilter,
+                    items: [
+                      AppDropdownItem(
+                        value: AppConstants.allItem,
+                        label: 'All Cards',
+                        leading: _badgeIcon(
+                          Icons.credit_card_rounded,
+                          AppColors.purple,
+                        ),
+                      ),
+                      AppDropdownItem(
+                        value: _cashOnlyFilter,
+                        label: 'Bank / Cash Only',
+                        leading: _badgeIcon(
+                          Icons.payments_outlined,
+                          AppColors.secondary,
+                        ),
+                      ),
+                      ...appData.creditCards.map(
+                        (card) => AppDropdownItem(
+                          value: card.id,
+                          label: card.cardName,
+                          leading: _badgeIcon(
+                            Icons.credit_card_rounded,
+                            AppColors.purple,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (val) =>
+                        setState(() => _selectedCardFilter = val),
                   ),
                 ),
               ],
@@ -239,7 +322,7 @@ class InsightState extends State<Insight> {
                         padding: const EdgeInsets.only(bottom: 14),
                         child: TweenAnimationBuilder<double>(
                           key: ValueKey(
-                            'prog_${cat.categoryName}_${_periodIndex}_${_selectedBankFilter}_${cat.amount}',
+                            'prog_${cat.categoryName}_${_periodIndex}_${_selectedBankFilter}_${_selectedCardFilter}_${cat.amount}',
                           ),
                           duration: Duration(milliseconds: durationMs),
                           curve: Curves.easeOutCubic,

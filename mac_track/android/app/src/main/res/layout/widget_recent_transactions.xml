@@ -54,10 +54,22 @@
     <ImageView
         android:id="@+id/iv_recent_chart"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginTop="10dp"
+        android:layout_height="38dp"
+        android:layout_marginTop="8dp"
         android:contentDescription="Monthly spend chart"
         android:scaleType="fitXY" />
+
+    <TextView
+        android:id="@+id/tv_recent_spent_line"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Spent: ₹0 • No recent expenses"
+        android:textColor="#FDA4AF"
+        android:textSize="10.5sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/tv_recent_empty"

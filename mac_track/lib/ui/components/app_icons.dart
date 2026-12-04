@@ -29,6 +29,13 @@ class AppIcons {
     if (key.contains('grocery') || key.contains('supermarket')) {
       return const CategoryVisual(Icons.shopping_basket_rounded, Color(0xFF16A34A));
     }
+    if (key.contains('trip') ||
+        key.contains('vacation') ||
+        key.contains('holiday') ||
+        key.contains('resort') ||
+        key.contains('tour')) {
+      return const CategoryVisual(Icons.luggage_rounded, Color(0xFF0891B2));
+    }
     if (key.contains('travel') || key.contains('cab') || key.contains('flight')) {
       return const CategoryVisual(Icons.directions_car_rounded, Color(0xFF0284C7));
     }

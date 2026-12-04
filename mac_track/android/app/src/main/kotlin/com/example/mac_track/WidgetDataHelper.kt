@@ -186,6 +186,7 @@ object WidgetDataHelper {
         val totalBalance = prefs.getString("totalBalance", "₹0") ?: "₹0"
         val savingsRate = prefs.getString("savingsRate", "Savings 0%") ?: "Savings 0%"
         val nextSalary = prefs.getString("nextSalary", "No active salary") ?: "No active salary"
+        val recentSpent = prefs.getString("recentSpent", "Spent: ₹0 • No recent expenses") ?: "Spent: ₹0 • No recent expenses"
         val dailyJson = prefs.getString("dailySpendJson", "[]") ?: "[]"
 
         val views = RemoteViews(context.packageName, R.layout.widget_quick_actions)
@@ -193,6 +194,7 @@ object WidgetDataHelper {
         views.setTextViewText(R.id.tv_net_balance, totalBalance)
         views.setTextViewText(R.id.tv_savings_rate, savingsRate)
         views.setTextViewText(R.id.tv_next_salary, nextSalary)
+        views.setTextViewText(R.id.tv_quick_recent_spent, recentSpent)
         views.setImageViewBitmap(R.id.iv_quick_chart, renderMiniChartBitmap(dailyJson))
 
         views.setOnClickPendingIntent(
@@ -221,12 +223,14 @@ object WidgetDataHelper {
         val monthLabel = prefs.getString("monthLabel", "This Month") ?: "This Month"
         val totalBalance = prefs.getString("totalBalance", "₹0") ?: "₹0"
         val monthOutflow = prefs.getString("monthOutflow", "₹0") ?: "₹0"
+        val recentSpent = prefs.getString("recentSpent", "Spent: ₹0 • No recent expenses") ?: "Spent: ₹0 • No recent expenses"
         val recentJson = prefs.getString("recentTxnsJson", "[]") ?: "[]"
         val dailyJson = prefs.getString("dailySpendJson", "[]") ?: "[]"
 
         val views = RemoteViews(context.packageName, R.layout.widget_recent_transactions)
         views.setTextViewText(R.id.tv_recent_header, "$bankName • $monthLabel")
         views.setTextViewText(R.id.tv_recent_sub, "Bal: $totalBalance • Spent: $monthOutflow")
+        views.setTextViewText(R.id.tv_recent_spent_line, recentSpent)
         views.setImageViewBitmap(R.id.iv_recent_chart, renderMiniChartBitmap(dailyJson))
 
         val rowIds = intArrayOf(R.id.row_tx_1, R.id.row_tx_2, R.id.row_tx_3, R.id.row_tx_4)

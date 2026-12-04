@@ -26,6 +26,9 @@ class ExpenseItem {
   final String? counterpartyPhone;
   final String? reference;
   final String? source;
+  final String? creditCardId;
+  final String? creditCardName;
+  final String? emiPlanId;
   final Map<String, dynamic> raw;
 
   const ExpenseItem({
@@ -42,6 +45,9 @@ class ExpenseItem {
     this.counterpartyPhone,
     this.reference,
     this.source,
+    this.creditCardId,
+    this.creditCardName,
+    this.emiPlanId,
     required this.raw,
   });
 
@@ -51,6 +57,17 @@ class ExpenseItem {
       transactionType == AppConstants.transactionTypeWithdraw;
   bool get isTransfer =>
       transactionType == AppConstants.transactionTypeTransfer;
+  bool get isCreditExpense =>
+      transactionType == AppConstants.transactionTypeCreditExpense;
+  bool get isCardBillSettlement =>
+      source == 'credit_card_bill_pay' || source == 'credit_card_repayment';
+
+  /// Signed cash impact on the linked bank account.
+  /// Credit Card expenses do NOT deduct from the bank until settled on due date.
+  double get bankBalanceDelta {
+    if (isCreditExpense) return 0.0;
+    return isDeposit ? amount : -amount;
+  }
 
   bool get isSalary =>
       isDeposit &&
@@ -108,6 +125,9 @@ class ExpenseItem {
           data[FirebaseConstants.counterpartyPhoneField]?.toString(),
       reference: data[FirebaseConstants.referenceField]?.toString(),
       source: data[FirebaseConstants.sourceField]?.toString(),
+      creditCardId: data[FirebaseConstants.creditCardIdField]?.toString(),
+      creditCardName: data[FirebaseConstants.creditCardNameField]?.toString(),
+      emiPlanId: data[FirebaseConstants.emiPlanIdField]?.toString(),
       raw: data,
     );
   }

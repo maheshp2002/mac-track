@@ -13,6 +13,8 @@ class CommonDialog extends StatelessWidget {
 
   final String? primaryActionText;
   final VoidCallback? onPrimaryAction;
+  final String? secondaryActionText;
+  final VoidCallback? onSecondaryAction;
   final String? cancelText;
 
   final bool showCloseButton;
@@ -26,6 +28,8 @@ class CommonDialog extends StatelessWidget {
     this.width,
     this.primaryActionText,
     this.onPrimaryAction,
+    this.secondaryActionText,
+    this.onSecondaryAction,
     this.cancelText = 'Cancel',
     this.showCloseButton = true,
     this.barrierDismissible = true,
@@ -74,22 +78,63 @@ class CommonDialog extends StatelessWidget {
           child: body,
         ),
         actions: [
-          if (cancelText != null)
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(cancelText!, style: theme.textTheme.bodyLarge),
-            ),
-          if (primaryActionText != null && onPrimaryAction != null)
-            TextButton(
-              onPressed: onPrimaryAction,
-              child: Text(
-                primaryActionText!,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: AppColors.primaryGreen,
-                  fontWeight: FontWeight.w600,
+          if (secondaryActionText != null)
+            SizedBox(
+              width: double.maxFinite,
+              child: Row(
+                children: [
+                  TextButton(
+                    onPressed: onSecondaryAction,
+                    child: Text(
+                      secondaryActionText!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: onSecondaryAction != null
+                            ? AppColors.danger
+                            : theme.textTheme.labelSmall?.color?.withValues(
+                                alpha: 0.45,
+                              ),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (cancelText != null)
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(cancelText!, style: theme.textTheme.bodyLarge),
+                    ),
+                  if (primaryActionText != null && onPrimaryAction != null)
+                    TextButton(
+                      onPressed: onPrimaryAction,
+                      child: Text(
+                        primaryActionText!,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: AppColors.primaryGreen,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else ...[
+            if (cancelText != null)
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(cancelText!, style: theme.textTheme.bodyLarge),
+              ),
+            if (primaryActionText != null && onPrimaryAction != null)
+              TextButton(
+                onPressed: onPrimaryAction,
+                child: Text(
+                  primaryActionText!,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: AppColors.primaryGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
+          ],
         ],
       ),
     );

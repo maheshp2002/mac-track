@@ -19,6 +19,8 @@ import 'package:provider/provider.dart';
 enum ReportPeriodPreset {
   thisMonth('This Month'),
   lastMonth('Last Month'),
+  thisQuarter('This Quarter'),
+  lastQuarter('Last Quarter'),
   last3Months('Last 3 Months'),
   thisYear('This Year'),
   allTime('All Time'),
@@ -58,6 +60,17 @@ class _ReportsPageState extends State<ReportsPage> {
         final prevStart = DateTime(now.year, now.month - 1, 1);
         final prevEnd = DateTime(now.year, now.month, 0, 23, 59, 59);
         return DateTimeRange(start: prevStart, end: prevEnd);
+      case ReportPeriodPreset.thisQuarter:
+        final qStartMonth = ((now.month - 1) ~/ 3) * 3 + 1;
+        return DateTimeRange(
+          start: DateTime(now.year, qStartMonth, 1),
+          end: DateTime(now.year, qStartMonth + 3, 0, 23, 59, 59),
+        );
+      case ReportPeriodPreset.lastQuarter:
+        final curQStart = ((now.month - 1) ~/ 3) * 3 + 1;
+        final prevQStart = DateTime(now.year, curQStart - 3, 1);
+        final prevQEnd = DateTime(prevQStart.year, prevQStart.month + 3, 0, 23, 59, 59);
+        return DateTimeRange(start: prevQStart, end: prevQEnd);
       case ReportPeriodPreset.last3Months:
         final start = DateTime(now.year, now.month - 2, 1);
         return DateTimeRange(
@@ -93,6 +106,8 @@ class _ReportsPageState extends State<ReportsPage> {
               start: DateTime(now.year, now.month, 1),
               end: now,
             ),
+        firstDate: DateTime(2000, 1, 1),
+        lastDate: DateTime(2050, 12, 31),
       ),
     );
     if (picked != null && mounted) {

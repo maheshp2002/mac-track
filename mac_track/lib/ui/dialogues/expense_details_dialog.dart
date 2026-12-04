@@ -50,6 +50,8 @@ class ExpenseDetailsDialogState extends State<ExpenseDetailsDialog> {
         return const Color(0xFF1E293B);
       case AppConstants.transactionTypeTransfer:
         return const Color(0xFF1E3A8A);
+      case AppConstants.transactionTypeCreditExpense:
+        return const Color(0xFF3730A3);
       default:
         return const Color(0xFF1E293B);
     }
@@ -192,6 +194,15 @@ Sent via MacTrack
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         block("Category", item.categoryName),
+        if (item.creditCardName != null && item.creditCardName!.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          block(
+            "Credit Card",
+            item.isCreditExpense
+                ? '${item.creditCardName!} (Settled on due date)'
+                : item.creditCardName!,
+          ),
+        ],
         const SizedBox(height: 16),
         GestureDetector(
           onTap: item.isWithdraw ? () => _shareReminder(item) : null,

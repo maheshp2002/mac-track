@@ -48,6 +48,7 @@ class HomeWidgetService {
       double allMonthOutflow = 0;
 
       final thisMonthRecent = <ExpenseItem>[];
+      ExpenseItem? latestExpense;
 
       // Last 10 days daily outflow series for mini fluorescent graph
       final dailySpend = List<double>.filled(10, 0.0);
@@ -60,7 +61,7 @@ class HomeWidgetService {
         if (tx.isDeposit) {
           netBalanceAll += tx.amount;
           if (isThisMonth) allMonthInflow += tx.amount;
-        } else {
+        } else if (!tx.isCreditExpense) {
           netBalanceAll -= tx.amount;
           if (isThisMonth) allMonthOutflow += tx.amount;
         }
@@ -72,8 +73,14 @@ class HomeWidgetService {
             selectedDeposits += tx.amount;
             if (isThisMonth) selectedMonthInflow += tx.amount;
           } else {
-            selectedOutflows += tx.amount;
+            if (!tx.isCreditExpense) {
+              selectedOutflows += tx.amount;
+            }
             if (isThisMonth) selectedMonthOutflow += tx.amount;
+            if (latestExpense == null ||
+                tx.timestamp.isAfter(latestExpense.timestamp)) {
+              latestExpense = tx;
+            }
 
             final txDay = DateTime(
               tx.timestamp.year,
@@ -113,6 +120,10 @@ class HomeWidgetService {
         };
       }).toList();
 
+      final recentSpentSummary = latestExpense != null
+          ? 'Spent: ${inr.format(selectedMonthOutflow)} • Last: ${latestExpense.title} -${inr.format(latestExpense.amount)}'
+          : 'Spent: ${inr.format(selectedMonthOutflow)} • No recent expenses';
+
       await _channel.invokeMethod('updateWidgets', {
         'bankName': bankName,
         'monthLabel': DateFormat('MMM yyyy').format(now),
@@ -123,6 +134,7 @@ class HomeWidgetService {
         'monthInflow': inr.format(selectedMonthInflow),
         'savingsRate': 'Savings ${savingsRate.toStringAsFixed(0)}%',
         'nextSalary': nextSalaryText,
+        'recentSpent': recentSpentSummary,
         'recentTxnsJson': jsonEncode(recentPayload),
         'dailySpendJson': jsonEncode(dailySpend),
       });

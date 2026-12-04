@@ -44,6 +44,68 @@ class HomePageState extends State<HomePage> {
   String _searchQuery = '';
   Set<String> _selectedCategories = {};
   DateTimeRange? _selectedDateRange;
+  int? _selectedQuarter; // 1..4
+  int _selectedQuarterYear = DateTime.now().year;
+
+  DateTimeRange _quarterRange(int year, int quarter) {
+    final startMonth = (quarter - 1) * 3 + 1;
+    return DateTimeRange(
+      start: DateTime(year, startMonth, 1),
+      end: DateTime(year, startMonth + 3, 0, 23, 59, 59),
+    );
+  }
+
+  String _quarterShortLabel(int quarter) {
+    switch (quarter) {
+      case 1:
+        return 'Q1 (Jan-Mar)';
+      case 2:
+        return 'Q2 (Apr-Jun)';
+      case 3:
+        return 'Q3 (Jul-Sep)';
+      default:
+        return 'Q4 (Oct-Dec)';
+    }
+  }
+
+  String _periodHeadingLabel(DateTime now) {
+    if (_selectedQuarter != null) {
+      return '${_quarterShortLabel(_selectedQuarter!)} • $_selectedQuarterYear';
+    }
+    if (_selectedDateRange == null) {
+      return 'This Month';
+    }
+    final start = DateTime(
+      _selectedDateRange!.start.year,
+      _selectedDateRange!.start.month,
+      _selectedDateRange!.start.day,
+    );
+    final end = DateTime(
+      _selectedDateRange!.end.year,
+      _selectedDateRange!.end.month,
+      _selectedDateRange!.end.day,
+    );
+
+    final thisMonthStart = DateTime(now.year, now.month, 1);
+    final thisMonthEnd = DateTime(now.year, now.month + 1, 0);
+    if (start == thisMonthStart && end == thisMonthEnd) {
+      return 'This Month';
+    }
+
+    final lastMonthStart = DateTime(now.year, now.month - 1, 1);
+    final lastMonthEnd = DateTime(now.year, now.month, 0);
+    if (start == lastMonthStart && end == lastMonthEnd) {
+      return 'Last Month';
+    }
+
+    final singleMonthStart = DateTime(start.year, start.month, 1);
+    final singleMonthEnd = DateTime(start.year, start.month + 1, 0);
+    if (start == singleMonthStart && end == singleMonthEnd) {
+      return DateFormat('MMMM yyyy').format(start);
+    }
+
+    return '${DateFormat('dd MMM').format(start)} - ${DateFormat('dd MMM yy').format(end)}';
+  }
 
   @override
   void dispose() {
@@ -188,20 +250,40 @@ class HomePageState extends State<HomePage> {
     final theme = Theme.of(context);
     final tempCategories = Set<String>.from(_selectedCategories);
     DateTimeRange? tempRange = _selectedDateRange;
+    int? tempQuarter = _selectedQuarter;
+    int tempQuarterYear = _selectedQuarterYear;
 
     showDialog(
       context: context,
       builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final hasAnyFilter = tempCategories.isNotEmpty ||
+                tempRange != null ||
+                tempQuarter != null ||
+                _selectedFilterType != null;
             return CommonDialog(
               title: 'Filter Transactions',
               primaryActionText: 'Apply',
-              cancelText: 'Reset',
+              cancelText: 'Cancel',
+              secondaryActionText: 'Clear All',
+              onSecondaryAction: hasAnyFilter
+                  ? () {
+                      setState(() {
+                        _selectedCategories.clear();
+                        _selectedDateRange = null;
+                        _selectedQuarter = null;
+                        _selectedFilterType = null;
+                      });
+                      Navigator.pop(dialogCtx);
+                    }
+                  : null,
               onPrimaryAction: () {
                 setState(() {
                   _selectedCategories = tempCategories;
                   _selectedDateRange = tempRange;
+                  _selectedQuarter = tempQuarter;
+                  _selectedQuarterYear = tempQuarterYear;
                 });
                 Navigator.pop(dialogCtx);
               },
@@ -221,12 +303,15 @@ class HomePageState extends State<HomePage> {
                                 context: context,
                                 builder: (_) => CalendarRangePickerDialog(
                                   initialRange: tempRange,
-                                  firstDate: DateTime(2018),
-                                  lastDate: DateTime.now(),
+                                  firstDate: DateTime(2000, 1, 1),
+                                  lastDate: DateTime(2050, 12, 31),
                                 ),
                               );
                               if (range != null) {
-                                setDialogState(() => tempRange = range);
+                                setDialogState(() {
+                                  tempRange = range;
+                                  tempQuarter = null;
+                                });
                               }
                             },
                             icon: const Icon(Icons.date_range_rounded, size: 18),
@@ -241,10 +326,90 @@ class HomePageState extends State<HomePage> {
                         if (tempRange != null)
                           IconButton(
                             icon: const Icon(Icons.clear_rounded),
-                            onPressed: () =>
-                                setDialogState(() => tempRange = null),
+                            onPressed: () => setDialogState(() {
+                              tempRange = null;
+                              tempQuarter = null;
+                            }),
                           ),
                       ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Quarterly Filter', style: theme.textTheme.labelSmall),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              onTap: () => setDialogState(() {
+                                tempQuarterYear--;
+                                if (tempQuarter != null) {
+                                  tempRange = _quarterRange(
+                                    tempQuarterYear,
+                                    tempQuarter!,
+                                  );
+                                }
+                              }),
+                              borderRadius: BorderRadius.circular(8),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(Icons.chevron_left_rounded, size: 18),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              child: Text(
+                                '$tempQuarterYear',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => setDialogState(() {
+                                if (tempQuarterYear < 2050) {
+                                  tempQuarterYear++;
+                                  if (tempQuarter != null) {
+                                    tempRange = _quarterRange(
+                                      tempQuarterYear,
+                                      tempQuarter!,
+                                    );
+                                  }
+                                }
+                              }),
+                              borderRadius: BorderRadius.circular(8),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(Icons.chevron_right_rounded, size: 18),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [1, 2, 3, 4].map((q) {
+                        final isSelected = tempQuarter == q;
+                        return AppAnimatedChip(
+                          label: _quarterShortLabel(q),
+                          selected: isSelected,
+                          onTap: () {
+                            setDialogState(() {
+                              if (isSelected) {
+                                tempQuarter = null;
+                                tempRange = null;
+                              } else {
+                                tempQuarter = q;
+                                tempRange = _quarterRange(tempQuarterYear, q);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
                     ),
                     const SizedBox(height: 16),
                     Text('Categories', style: theme.textTheme.labelSmall),
@@ -268,21 +433,6 @@ class HomePageState extends State<HomePage> {
                           },
                         );
                       }).toList(),
-                    ),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _selectedCategories.clear();
-                            _selectedDateRange = null;
-                            _selectedFilterType = null;
-                          });
-                          Navigator.pop(dialogCtx);
-                        },
-                        child: const Text('Clear All Filters'),
-                      ),
                     ),
                   ],
                 ),
@@ -561,7 +711,7 @@ class HomePageState extends State<HomePage> {
       if (item.isDeposit) {
         totalDeposits += item.amount;
         if (isThisMonth) monthInflows += item.amount;
-      } else {
+      } else if (!item.isCreditExpense) {
         totalOutflows += item.amount;
         if (isThisMonth) monthOutflows += item.amount;
       }
@@ -744,7 +894,7 @@ class HomePageState extends State<HomePage> {
                     delay: const Duration(milliseconds: 220),
                     child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final containerWidth = (constraints.maxWidth - 20) / 3;
+                      final containerWidth = (constraints.maxWidth - 24) / 4;
                       return Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -791,6 +941,26 @@ class HomePageState extends State<HomePage> {
                           SizedBox(
                             width: containerWidth,
                             child: FilterContainer(
+                              icon: Icons.credit_card_rounded,
+                              text: 'Credit',
+                              color: _selectedFilterType ==
+                                          AppConstants.transactionTypeCreditExpense ||
+                                      _selectedFilterType == null
+                                  ? AppColors.purple
+                                  : const Color(0xFF6B7280),
+                              onTap: () {
+                                setState(() {
+                                  _selectedFilterType = _selectedFilterType ==
+                                          AppConstants.transactionTypeCreditExpense
+                                      ? null
+                                      : AppConstants.transactionTypeCreditExpense;
+                                });
+                              },
+                            ),
+                          ),
+                          SizedBox(
+                            width: containerWidth,
+                            child: FilterContainer(
                               icon: FeatherIcons.repeat,
                               text: AppConstants.transactionTypeTransfer,
                               color: _selectedFilterType ==
@@ -820,7 +990,7 @@ class HomePageState extends State<HomePage> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Filtered: ${_selectedCategories.isNotEmpty ? _selectedCategories.join(", ") : "Custom Date Range"}',
+                              'Filtered: ${_selectedCategories.isNotEmpty ? _selectedCategories.join(", ") : (_selectedQuarter != null ? 'Q$_selectedQuarter $_selectedQuarterYear' : "Custom Date Range")}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall,
@@ -831,6 +1001,7 @@ class HomePageState extends State<HomePage> {
                               setState(() {
                                 _selectedCategories.clear();
                                 _selectedDateRange = null;
+                                _selectedQuarter = null;
                               });
                             },
                             child: const Text('Clear'),
@@ -844,9 +1015,7 @@ class HomePageState extends State<HomePage> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          _selectedDateRange == null
-                              ? 'This Month • ${DateFormat('MMMM yyyy').format(now)}'
-                              : '${DateFormat('dd MMM').format(_selectedDateRange!.start)} - ${DateFormat('dd MMM yy').format(_selectedDateRange!.end)}',
+                          _periodHeadingLabel(now),
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -922,7 +1091,9 @@ class HomePageState extends State<HomePage> {
                                     _selectedExpenseIds.contains(item.id);
                                 final amountColor = item.isDeposit
                                     ? AppColors.secondaryGreen
-                                    : theme.textTheme.headlineLarge?.color;
+                                    : item.isCreditExpense
+                                        ? AppColors.purple
+                                        : theme.textTheme.headlineLarge?.color;
 
                                 return ScrollRevealItem(
                                   key: ValueKey('reveal_${item.id}'),
@@ -1030,21 +1201,61 @@ class HomePageState extends State<HomePage> {
                                           Icon(
                                             item.isDeposit
                                                 ? FeatherIcons.arrowDownLeft
-                                                : item.isTransfer
-                                                    ? FeatherIcons.repeat
-                                                    : FeatherIcons.arrowUpRight,
+                                                : item.isCreditExpense
+                                                    ? Icons.credit_card_rounded
+                                                    : item.isTransfer
+                                                        ? FeatherIcons.repeat
+                                                        : FeatherIcons.arrowUpRight,
                                             size: 13,
                                             color: item.isDeposit
                                                 ? AppColors.secondaryGreen
-                                                : item.isTransfer
-                                                    ? AppColors.secondary
-                                                    : AppColors.danger,
+                                                : item.isCreditExpense
+                                                    ? AppColors.purple
+                                                    : item.isTransfer
+                                                        ? AppColors.secondary
+                                                        : AppColors.danger,
                                           ),
                                           const SizedBox(width: 4),
                                           Text(
                                             item.categoryName,
                                             style: theme.textTheme.bodySmall,
                                           ),
+                                          if (item.isCreditExpense) ...[
+                                            const SizedBox(width: 6),
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                maxWidth: 110,
+                                              ),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 1.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.purple
+                                                      .withValues(alpha: 0.14),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  item.creditCardName
+                                                              ?.isNotEmpty ==
+                                                          true
+                                                      ? item.creditCardName!
+                                                      : 'Credit Card',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.purple,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                       suffix: Text(

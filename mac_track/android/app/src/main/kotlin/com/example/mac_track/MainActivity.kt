@@ -46,6 +46,7 @@ class MainActivity : FlutterActivity() {
                             putString("monthInflow", args["monthInflow"]?.toString() ?: "₹0")
                             putString("savingsRate", args["savingsRate"]?.toString() ?: "Savings 0%")
                             putString("nextSalary", args["nextSalary"]?.toString() ?: "No active salary")
+                            putString("recentSpent", args["recentSpent"]?.toString() ?: "Spent: ₹0 • No recent expenses")
                             putString("recentTxnsJson", args["recentTxnsJson"]?.toString() ?: "[]")
                             putString("dailySpendJson", args["dailySpendJson"]?.toString() ?: "[]")
                             apply()

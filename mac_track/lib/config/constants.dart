@@ -4,6 +4,8 @@ class AppConstants {
   static const String transactionTypeWithdraw = 'Withdraw';
   static const String transactionTypeDeposit = 'Deposit';
   static const String transactionTypeTransfer = 'Transfer';
+  static const String transactionTypeCreditExpense = 'Credit Expense';
+  static const String tripCategory = 'Trip';
   static const String refresh = 'refresh';
   static const String allItem = 'All';
   static const String reminderOnce = 'Once';
@@ -17,6 +19,7 @@ class AppConstants {
   static const String englishIndiaLocale = 'en_IN';
   static const String rupeesSymbol = '₹';
   static const String manualToggle = 'Manual';
+  static const String emiToggle = 'EMI';
   static const String csvToggle = 'Statement';
   static const String salaryCategory = 'Salary';
 }
@@ -32,6 +35,8 @@ class FirebaseConstants {
   static const String counterpartyCollection = 'counterparties';
   static const String salariesCollection = 'salaries';
   static const String remindersCollection = 'reminders';
+  static const String creditCardsCollection = 'creditCards';
+  static const String emiPlansCollection = 'emiPlans';
 
   // Firebase Fields
   static const String primaryIdField = 'id';
@@ -58,4 +63,8 @@ class FirebaseConstants {
   static const String counterpartyPhoneField = 'counterpartyPhone';
   static const String referenceField = 'reference';
   static const String updatedAtField = 'updatedAt';
+  static const String creditCardIdField = 'creditCardId';
+  static const String creditCardNameField = 'creditCardName';
+  static const String emiPlanIdField = 'emiPlanId';
+  static const String billingMonthKeyField = 'billingMonthKey';
 }

@@ -1,14 +1,124 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/models/credit_card_item.dart';
+import 'package:mac_track/models/emi_plan.dart';
 import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/models/reminder_item.dart';
 import 'package:mac_track/models/salary_schedule.dart';
 import 'package:mac_track/services/firebase_service.dart';
 import 'package:mac_track/services/flutter_local_notification_plugin.dart';
 import 'package:mac_track/services/home_widget_service.dart';
+
+class CreditCardLedger {
+  final double totalCharges;
+  final double totalRepayments;
+  final double outstanding;
+  final Map<String, double> unpaidByBank;
+
+  const CreditCardLedger({
+    required this.totalCharges,
+    required this.totalRepayments,
+    required this.outstanding,
+    required this.unpaidByBank,
+  });
+
+  static CreditCardLedger computeForCard({
+    required CreditCardItem card,
+    required List<ExpenseItem> expenses,
+    DateTime? chargesBeforeOrOn,
+    String? fallbackBankId,
+  }) {
+    final charges = <ExpenseItem>[];
+    double totalCharges = 0;
+    double totalRepayments = 0;
+
+    for (final tx in expenses) {
+      if (tx.creditCardId != card.id) continue;
+      if (tx.isCreditExpense) {
+        if (chargesBeforeOrOn != null && tx.timestamp.isAfter(chargesBeforeOrOn)) {
+          continue;
+        }
+        charges.add(tx);
+        totalCharges += tx.amount;
+      } else if (tx.isCardBillSettlement || tx.isDeposit) {
+        totalRepayments += tx.amount;
+      }
+    }
+
+    final outstanding = math.max(0.0, totalCharges - totalRepayments);
+    charges.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
+    // Allocate prior repayments FIFO against credit expenses so unpaid dues
+    // accurately stay mapped to the bank selected when creating each expense.
+    double remainingRepay = totalRepayments;
+    final bankTotals = <String, double>{};
+    for (final c in charges) {
+      if (c.amount <= remainingRepay) {
+        remainingRepay -= c.amount;
+        continue;
+      }
+      final unpaidPart = c.amount - remainingRepay;
+      remainingRepay = 0;
+      final targetBank = c.bankId.isNotEmpty
+          ? c.bankId
+          : (card.defaultSettlementBankId.isNotEmpty
+              ? card.defaultSettlementBankId
+              : (fallbackBankId ?? ''));
+      if (targetBank.isNotEmpty && unpaidPart > 0) {
+        bankTotals[targetBank] = (bankTotals[targetBank] ?? 0) + unpaidPart;
+      }
+    }
+
+    return CreditCardLedger(
+      totalCharges: totalCharges,
+      totalRepayments: totalRepayments,
+      outstanding: outstanding,
+      unpaidByBank: bankTotals,
+    );
+  }
+}
+
+/// Maps a requested [payAmount] proportionally onto [unpaidByBank], or
+/// falls back cleanly to [fallbackBankId] when no per-expense banks are mapped.
+Map<String, double> allocatePaymentAcrossBanks({
+  required double payAmount,
+  required Map<String, double> unpaidByBank,
+  required String fallbackBankId,
+}) {
+  if (payAmount <= 0) return {};
+  final entries = unpaidByBank.entries.where((e) => e.value > 0).toList();
+  if (entries.isEmpty) {
+    return fallbackBankId.isNotEmpty ? {fallbackBankId: payAmount} : {};
+  }
+  final totalUnpaid = entries.fold<double>(0.0, (s, e) => s + e.value);
+  if (totalUnpaid <= 0) {
+    return fallbackBankId.isNotEmpty ? {fallbackBankId: payAmount} : {};
+  }
+  if (payAmount >= totalUnpaid) {
+    return {for (final e in entries) e.key: e.value};
+  }
+
+  final allocated = <String, double>{};
+  double remaining = payAmount;
+  for (int i = 0; i < entries.length; i++) {
+    final e = entries[i];
+    if (i == entries.length - 1) {
+      if (remaining > 0) allocated[e.key] = remaining;
+    } else {
+      final share = ((e.value / totalUnpaid) * payAmount).roundToDouble();
+      final capped = math.min(remaining, share);
+      if (capped > 0) {
+        allocated[e.key] = capped;
+        remaining -= capped;
+      }
+    }
+  }
+  return allocated;
+}
 
 /// Built-in Indian bank catalog used alongside/fallback for Firestore masters/banks.
 const Map<String, Map<String, dynamic>> kDefaultMasterBanks = {
@@ -31,6 +141,7 @@ const List<String> kDefaultCategories = [
   'Food',
   'Grocery',
   'Travel',
+  'Trip',
   'Shopping',
   'Entertainment',
   'Utilities',
@@ -56,6 +167,8 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   StreamSubscription<Map<String, dynamic>>? _expensesSub;
   StreamSubscription<Map<String, dynamic>>? _salariesSub;
   StreamSubscription<Map<String, dynamic>>? _remindersSub;
+  StreamSubscription<Map<String, dynamic>>? _creditCardsSub;
+  StreamSubscription<Map<String, dynamic>>? _emiPlansSub;
   Timer? _salarySchedulerTimer;
 
   String _userEmail = '';
@@ -63,7 +176,11 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool _isLoadingBanks = false;
   bool _expensesLoadedOnce = false;
   bool _salariesLoadedOnce = false;
+  bool _cardsLoadedOnce = false;
+  bool _emisLoadedOnce = false;
   bool _isProcessingAutoSalary = false;
+  bool _isProcessingAutoCardBill = false;
+  bool _isProcessingAutoEmi = false;
   String? _errorMessage;
 
   Map<String, dynamic> _masterBanks = {};
@@ -72,11 +189,15 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, dynamic> _rawExpenses = {};
   Map<String, dynamic> _rawSalaries = {};
   Map<String, dynamic> _rawReminders = {};
+  Map<String, dynamic> _rawCreditCards = {};
+  Map<String, dynamic> _rawEmiPlans = {};
 
   List<UserBankItem> _userBanks = [];
   List<ExpenseItem> _expenses = [];
   List<SalarySchedule> _salaries = [];
   List<ReminderItem> _reminders = [];
+  List<CreditCardItem> _creditCards = [];
+  List<EmiPlan> _emiPlans = [];
   Map<String, String> _categoryNameToId = {};
   Map<String, String> _categoryIdToName = {};
   String? _selectedBankId;
@@ -95,9 +216,33 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   List<ExpenseItem> get expenses => _expenses;
   List<SalarySchedule> get salaries => _salaries;
   List<ReminderItem> get reminders => _reminders;
+  List<CreditCardItem> get creditCards => _creditCards;
+  List<EmiPlan> get emiPlans => _emiPlans;
   int get activeRemindersCount =>
       _reminders.where((r) => r.isActive && !r.isExpiredAt(DateTime.now())).length;
   String? get selectedBankId => _selectedBankId;
+
+  CreditCardItem? creditCardById(String? cardId) {
+    if (cardId == null || cardId.isEmpty) return null;
+    for (final c in _creditCards) {
+      if (c.id == cardId) return c;
+    }
+    return null;
+  }
+
+  CreditCardLedger cardLedger(CreditCardItem card, {DateTime? chargesBeforeOrOn}) {
+    return CreditCardLedger.computeForCard(
+      card: card,
+      expenses: _expenses,
+      chargesBeforeOrOn: chargesBeforeOrOn,
+      fallbackBankId: primaryBank?.bankId,
+    );
+  }
+
+  double get totalCreditOutstanding => _creditCards.fold<double>(
+        0.0,
+        (sum, c) => sum + cardLedger(c).outstanding,
+      );
 
   SalarySchedule? get activeSalary {
     for (final s in _salaries) {
@@ -176,6 +321,7 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       checkAndProcessDueSalary();
+      checkAndProcessDueEmis().then((_) => checkAndProcessDueCreditCards());
       _deactivateExpiredReminders();
     }
   }
@@ -255,6 +401,8 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     _expensesSub?.cancel();
     _salariesSub?.cancel();
     _remindersSub?.cancel();
+    _creditCardsSub?.cancel();
+    _emiPlansSub?.cancel();
     _salarySchedulerTimer?.cancel();
 
     _userEmail = email;
@@ -262,14 +410,20 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     _rawExpenses = {};
     _rawSalaries = {};
     _rawReminders = {};
+    _rawCreditCards = {};
+    _rawEmiPlans = {};
     _userBanks = [];
     _expenses = [];
     _salaries = [];
     _reminders = [];
+    _creditCards = [];
+    _emiPlans = [];
     _selectedBankId = null;
     _errorMessage = null;
     _expensesLoadedOnce = false;
     _salariesLoadedOnce = false;
+    _cardsLoadedOnce = false;
+    _emisLoadedOnce = false;
 
     if (email.isEmpty) {
       _isLoadingBanks = false;
@@ -307,6 +461,7 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
         _errorMessage = null;
         _rebuildExpenses();
         checkAndProcessDueSalary();
+        checkAndProcessDueEmis().then((_) => checkAndProcessDueCreditCards());
       },
       onError: (_) {
         _isLoadingExpenses = false;
@@ -333,6 +488,30 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
       (data) {
         _rawReminders = data;
         _rebuildReminders();
+      },
+      onError: (_) {},
+    );
+
+    _creditCardsSub = _firebaseService
+        .streamGetAllData(email, FirebaseConstants.creditCardsCollection)
+        .listen(
+      (data) {
+        _rawCreditCards = data;
+        _cardsLoadedOnce = true;
+        _rebuildCreditCards();
+        checkAndProcessDueCreditCards();
+      },
+      onError: (_) {},
+    );
+
+    _emiPlansSub = _firebaseService
+        .streamGetAllData(email, FirebaseConstants.emiPlansCollection)
+        .listen(
+      (data) {
+        _rawEmiPlans = data;
+        _emisLoadedOnce = true;
+        _rebuildEmiPlans();
+        checkAndProcessDueEmis().then((_) => checkAndProcessDueCreditCards());
       },
       onError: (_) {},
     );
@@ -704,6 +883,270 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  void _rebuildCreditCards() {
+    final list = <CreditCardItem>[];
+    _rawCreditCards.forEach((docId, value) {
+      if (value is Map<String, dynamic>) {
+        list.add(CreditCardItem.fromMap(docId, value));
+      }
+    });
+    list.sort((a, b) => a.cardName.toLowerCase().compareTo(b.cardName.toLowerCase()));
+    _creditCards = list;
+    notifyListeners();
+  }
+
+  void _rebuildEmiPlans() {
+    final list = <EmiPlan>[];
+    _rawEmiPlans.forEach((docId, value) {
+      if (value is Map<String, dynamic>) {
+        list.add(EmiPlan.fromMap(docId, value));
+      }
+    });
+    list.sort((a, b) {
+      if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    });
+    _emiPlans = list;
+    notifyListeners();
+  }
+
+  String get _resolvedCardBillCategoryId =>
+      _categoryNameToId['Utilities'] ??
+      _categoryNameToId['utilities'] ??
+      _categoryNameToId[AppConstants.otherCategory] ??
+      'other';
+
+  Future<void> saveCreditCard(CreditCardItem card) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.addData(
+      _userEmail,
+      card.id,
+      card.toMap(),
+      FirebaseConstants.creditCardsCollection,
+    );
+  }
+
+  Future<void> deleteCreditCard(String cardId) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.deleteExpenseData(
+      _userEmail,
+      cardId,
+      FirebaseConstants.creditCardsCollection,
+    );
+  }
+
+  Future<void> toggleCreditCardAutoPay(CreditCardItem card, bool enabled) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.updatedExpenseData(
+      _userEmail,
+      card.id,
+      {'autoPayEnabled': enabled, 'updatedAt': DateTime.now()},
+      FirebaseConstants.creditCardsCollection,
+    );
+  }
+
+  /// Pays a credit card cycle bill (Full, Minimum, or Custom amount) either
+  /// early for [cycleMonthKey] (skipping that month's scheduled auto-pay) or on-time.
+  Future<void> payCreditCardBill({
+    required CreditCardItem card,
+    required String cycleMonthKey,
+    required double payAmount,
+    required String payMode,
+    required bool isEarly,
+    String? overrideBankId,
+  }) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    if (payAmount <= 0) return;
+
+    final ledger = cardLedger(card);
+    final fallbackBank = (overrideBankId != null && overrideBankId.isNotEmpty)
+        ? overrideBankId
+        : (card.defaultSettlementBankId.isNotEmpty
+            ? card.defaultSettlementBankId
+            : (primaryBank?.bankId ?? _selectedBankId ?? ''));
+
+    final bankAmounts = (overrideBankId != null && overrideBankId.isNotEmpty)
+        ? {overrideBankId: payAmount}
+        : allocatePaymentAcrossBanks(
+            payAmount: payAmount,
+            unpaidByBank: ledger.unpaidByBank,
+            fallbackBankId: fallbackBank,
+          );
+
+    if (bankAmounts.isEmpty) {
+      throw StateError('No settlement bank account available.');
+    }
+
+    await _firebaseService.settleCreditCardCycleAtomic(
+      userEmail: _userEmail,
+      card: card,
+      cycleMonthKey: cycleMonthKey,
+      bankAmounts: bankAmounts,
+      categoryId: _resolvedCardBillCategoryId,
+      settlementTimestamp: DateTime.now(),
+      payMode: payMode,
+      isEarly: isEarly,
+    );
+  }
+
+  Future<void> checkAndProcessDueCreditCards() async {
+    if (_userEmail.isEmpty ||
+        !_expensesLoadedOnce ||
+        !_cardsLoadedOnce ||
+        _isProcessingAutoCardBill) {
+      return;
+    }
+
+    _isProcessingAutoCardBill = true;
+    try {
+      final now = DateTime.now();
+      for (final card in _creditCards) {
+        if (!card.isAutoPayDueAt(now)) continue;
+
+        final dueDate = card.dueDateForMonth(now.year, now.month);
+        final cycleKey = CreditCardItem.monthKey(dueDate);
+        if (card.isCycleSettled(cycleKey)) continue;
+
+        final cutoff = card.statementCutoffForDueDate(dueDate);
+        final statementLedger = cardLedger(card, chargesBeforeOrOn: cutoff);
+        final totalLedger = cardLedger(card);
+        final dueBasis = statementLedger.outstanding > 0
+            ? statementLedger.outstanding
+            : totalLedger.outstanding;
+        if (dueBasis <= 0) continue;
+
+        final payAmount = card.autoPayMode == CreditCardItem.payModeMin
+            ? card.computeMinimumPayAmount(dueBasis)
+            : dueBasis;
+        if (payAmount <= 0) continue;
+
+        final sourceBreakdown = statementLedger.outstanding > 0
+            ? statementLedger.unpaidByBank
+            : totalLedger.unpaidByBank;
+        final fallbackBank = card.defaultSettlementBankId.isNotEmpty
+            ? card.defaultSettlementBankId
+            : (primaryBank?.bankId ?? _selectedBankId ?? '');
+        final bankAmounts = allocatePaymentAcrossBanks(
+          payAmount: payAmount,
+          unpaidByBank: sourceBreakdown,
+          fallbackBankId: fallbackBank,
+        );
+        if (bankAmounts.isEmpty) continue;
+
+        await _firebaseService.settleCreditCardCycleAtomic(
+          userEmail: _userEmail,
+          card: card,
+          cycleMonthKey: cycleKey,
+          bankAmounts: bankAmounts,
+          categoryId: _resolvedCardBillCategoryId,
+          settlementTimestamp: dueDate,
+          payMode: card.autoPayMode,
+          isEarly: false,
+        );
+      }
+    } catch (_) {
+      // Retry on next lifecycle/stream event
+    } finally {
+      _isProcessingAutoCardBill = false;
+    }
+  }
+
+  Future<void> saveEmiPlan(
+    EmiPlan plan, {
+    bool postFirstInstallmentNow = false,
+  }) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.addData(
+      _userEmail,
+      plan.id,
+      plan.toMap(),
+      FirebaseConstants.emiPlansCollection,
+    );
+    if (postFirstInstallmentNow && plan.paidInstallments < plan.tenureMonths) {
+      await postEmiInstallmentNow(plan);
+    }
+  }
+
+  Future<void> deleteEmiPlan(String emiId) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.deleteExpenseData(
+      _userEmail,
+      emiId,
+      FirebaseConstants.emiPlansCollection,
+    );
+  }
+
+  Future<void> toggleEmiActive(EmiPlan plan, bool active) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.updatedExpenseData(
+      _userEmail,
+      plan.id,
+      {'isActive': active, 'updatedAt': DateTime.now()},
+      FirebaseConstants.emiPlansCollection,
+    );
+  }
+
+  Future<void> postEmiInstallmentNow(EmiPlan plan) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    if (plan.isCompleted) return;
+    final nextInst = plan.paidInstallments + 1;
+    final now = DateTime.now();
+    await _firebaseService.postEmiInstallmentAtomic(
+      userEmail: _userEmail,
+      emi: plan,
+      installmentNumber: nextInst,
+      postTimestamp: now,
+      monthKey: EmiPlan.monthKey(now),
+    );
+  }
+
+  Future<void> checkAndProcessDueEmis() async {
+    if (_userEmail.isEmpty ||
+        !_expensesLoadedOnce ||
+        !_emisLoadedOnce ||
+        _isProcessingAutoEmi) {
+      return;
+    }
+
+    _isProcessingAutoEmi = true;
+    try {
+      final now = DateTime.now();
+      for (final emi in _emiPlans) {
+        if (!emi.isDueAt(now)) continue;
+        final nextInst = emi.paidInstallments + 1;
+        if (nextInst > emi.tenureMonths) continue;
+        final docId = emi.autoExpenseDocId(nextInst);
+        final alreadyPosted = _expenses.any((e) => e.id == docId);
+        final monthKey = EmiPlan.monthKey(now);
+        if (alreadyPosted) {
+          await _firebaseService.updatedExpenseData(
+            _userEmail,
+            emi.id,
+            {
+              'paidInstallments': nextInst,
+              'lastPostedMonth': monthKey,
+              'isActive': nextInst < emi.tenureMonths,
+              'updatedAt': DateTime.now(),
+            },
+            FirebaseConstants.emiPlansCollection,
+          );
+          continue;
+        }
+        await _firebaseService.postEmiInstallmentAtomic(
+          userEmail: _userEmail,
+          emi: emi,
+          installmentNumber: nextInst,
+          postTimestamp: emi.scheduledDateForMonth(now.year, now.month),
+          monthKey: monthKey,
+        );
+      }
+    } catch (_) {
+      // Retry on next stream/lifecycle tick
+    } finally {
+      _isProcessingAutoEmi = false;
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -715,6 +1158,8 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     _expensesSub?.cancel();
     _salariesSub?.cancel();
     _remindersSub?.cancel();
+    _creditCardsSub?.cancel();
+    _emiPlansSub?.cancel();
     super.dispose();
   }
 }

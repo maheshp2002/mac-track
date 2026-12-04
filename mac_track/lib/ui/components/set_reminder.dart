@@ -7,6 +7,7 @@ import 'package:mac_track/ui/components/toast.dart';
 import 'package:mac_track/ui/dialogues/reminders_list_dialog.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/app_dropdown_field.dart';
+import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
 import 'package:mac_track/utils/reminders.dart';
 import 'package:provider/provider.dart';
@@ -77,11 +78,14 @@ class SetReminderDialogState extends State<SetReminderDialog> {
   }
 
   Future<void> _pickStartDate() async {
-    final picked = await showDatePicker(
+    final picked = await showDialog<DateTime>(
       context: context,
-      initialDate: _startDate,
-      firstDate: DateTime.now().subtract(const Duration(days: 1)),
-      lastDate: DateTime.now().add(const Duration(days: 3650)),
+      builder: (_) => CalendarDatePickerDialog(
+        title: 'Start Date',
+        initialDate: _startDate,
+        firstDate: DateTime(2000, 1, 1),
+        lastDate: DateTime(2050, 12, 31),
+      ),
     );
     if (picked != null && mounted) {
       setState(() => _startDate = picked);
@@ -90,11 +94,14 @@ class SetReminderDialogState extends State<SetReminderDialog> {
 
   Future<void> _pickExpiryDate() async {
     final initial = _expiresAt ?? _startDate.add(const Duration(days: 30));
-    final picked = await showDatePicker(
+    final picked = await showDialog<DateTime>(
       context: context,
-      initialDate: initial.isBefore(_startDate) ? _startDate : initial,
-      firstDate: _startDate,
-      lastDate: DateTime.now().add(const Duration(days: 3650)),
+      builder: (_) => CalendarDatePickerDialog(
+        title: 'Expiry Date',
+        initialDate: initial.isBefore(_startDate) ? _startDate : initial,
+        firstDate: DateTime(2000, 1, 1),
+        lastDate: DateTime(2050, 12, 31),
+      ),
     );
     if (picked != null && mounted) {
       setState(() {

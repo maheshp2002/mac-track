@@ -20,7 +20,7 @@ class ChartBucket {
 
 class ExpenseGraph extends StatefulWidget {
   final List<ExpenseItem> expenses;
-  final int periodIndex; // 0 = Weekly, 1 = Monthly, 2 = Yearly
+  final int periodIndex; // 0 = Weekly, 1 = Monthly, 2 = Quarterly, 3 = Yearly
 
   const ExpenseGraph({
     super.key,
@@ -144,6 +144,33 @@ class _ExpenseGraphState extends State<ExpenseGraph>
         }
         buckets.add(ChartBucket(
           label: DateFormat('MMM').format(mDate),
+          expense: exp,
+          income: inc,
+        ));
+      }
+      return buckets;
+    }
+
+    if (widget.periodIndex == 2) {
+      final buckets = <ChartBucket>[];
+      final currentQStartMonth = ((now.month - 1) ~/ 3) * 3 + 1;
+      for (int i = 3; i >= 0; i--) {
+        final qStart = DateTime(now.year, currentQStartMonth - (i * 3), 1);
+        final qEnd = DateTime(qStart.year, qStart.month + 3, 0, 23, 59, 59);
+        final qNum = ((qStart.month - 1) ~/ 3) + 1;
+        double exp = 0;
+        double inc = 0;
+        for (final tx in expenses) {
+          if (!tx.timestamp.isBefore(qStart) && !tx.timestamp.isAfter(qEnd)) {
+            if (tx.isDeposit) {
+              inc += tx.amount;
+            } else {
+              exp += tx.amount;
+            }
+          }
+        }
+        buckets.add(ChartBucket(
+          label: 'Q$qNum ${qStart.year.toString().substring(2)}',
           expense: exp,
           income: inc,
         ));

@@ -258,6 +258,18 @@
     "nsdl",
     "tin"
   ],
+  "Trip": [
+    "trip",
+    "vacation",
+    "holiday",
+    "resort",
+    "airbnb",
+    "homestay",
+    "hostel",
+    "expedia",
+    "tripadvisor",
+    "sightseeing"
+  ],
   "Other": [
     "misc",
     "unknown",

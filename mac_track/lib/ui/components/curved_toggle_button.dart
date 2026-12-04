@@ -21,7 +21,8 @@ class CurvedToggleButton extends StatelessWidget {
     final count = labels.isEmpty ? 1 : labels.length;
     final clampedIdx = selectedIndex.clamp(0, count - 1);
 
-    final double tabWidth = count <= 2 ? 112.0 : 86.0;
+    final double tabWidth =
+        count <= 2 ? 112.0 : (count == 3 ? 86.0 : 78.0);
     final double totalWidth = tabWidth * count + 7.0;
     final alignX = count == 1 ? 0.0 : -1.0 + (2.0 * clampedIdx / (count - 1));
 

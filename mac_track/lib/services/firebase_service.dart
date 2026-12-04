@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mac_track/config/constants.dart';
+import 'package:mac_track/models/credit_card_item.dart';
+import 'package:mac_track/models/emi_plan.dart';
 import 'package:mac_track/models/salary_schedule.dart';
 
 class FirebaseService {
@@ -349,5 +351,123 @@ class FirebaseService {
         .collection(FirebaseConstants.counterpartyCollection)
         .doc(documentId)
         .delete();
+  }
+
+  /// Atomically posts bank bill-settlement expense(s) for a credit card cycle and
+  /// marks [cycleMonthKey] settled so scheduled auto-pay does not run twice.
+  Future<void> settleCreditCardCycleAtomic({
+    required String userEmail,
+    required CreditCardItem card,
+    required String cycleMonthKey,
+    required Map<String, double> bankAmounts,
+    required String categoryId,
+    required DateTime settlementTimestamp,
+    required String payMode,
+    required bool isEarly,
+  }) async {
+    final userDoc =
+        _firestore.collection(FirebaseConstants.usersCollection).doc(userEmail);
+    final batch = _firestore.batch();
+    double totalPaid = 0;
+
+    bankAmounts.forEach((bankId, amount) {
+      if (amount <= 0 || bankId.isEmpty) return;
+      totalPaid += amount;
+      final suffix = isEarly
+          ? 'early_${settlementTimestamp.microsecondsSinceEpoch}_$bankId'
+          : 'auto_$bankId';
+      final expenseDocId = 'cc_pay_${card.id}_${cycleMonthKey}_$suffix';
+      final labelSuffix = payMode == CreditCardItem.payModeMin
+          ? 'Min Pay'
+          : (isEarly ? 'Early Pay' : 'Auto Bill');
+      batch.set(
+        userDoc
+            .collection(FirebaseConstants.expenseCollection)
+            .doc(expenseDocId),
+        {
+          FirebaseConstants.documentIdField: expenseDocId,
+          FirebaseConstants.amountField: amount,
+          FirebaseConstants.bankIdField: bankId,
+          FirebaseConstants.expenseField: '${card.cardName} ($labelSuffix)',
+          FirebaseConstants.expenseCategoryField: categoryId,
+          FirebaseConstants.transactionTypeField:
+              AppConstants.transactionTypeWithdraw,
+          FirebaseConstants.timestampField: settlementTimestamp,
+          FirebaseConstants.updatedAtField: DateTime.now(),
+          FirebaseConstants.sourceField: 'credit_card_bill_pay',
+          FirebaseConstants.creditCardIdField: card.id,
+          FirebaseConstants.creditCardNameField: card.cardName,
+          FirebaseConstants.billingMonthKeyField: cycleMonthKey,
+        },
+      );
+    });
+
+    if (totalPaid <= 0) return;
+
+    batch.update(
+      userDoc.collection(FirebaseConstants.creditCardsCollection).doc(card.id),
+      {
+        'settledMonths.$cycleMonthKey': {
+          'amount': totalPaid,
+          'mode': payMode,
+          'early': isEarly,
+          'paidAt': settlementTimestamp,
+        },
+        'updatedAt': DateTime.now(),
+      },
+    );
+
+    await batch.commit();
+  }
+
+  /// Atomically posts an EMI installment (either normal bank Withdraw or Credit Card Expense)
+  /// and advances [paidInstallments] on the [EmiPlan].
+  Future<void> postEmiInstallmentAtomic({
+    required String userEmail,
+    required EmiPlan emi,
+    required int installmentNumber,
+    required DateTime postTimestamp,
+    required String monthKey,
+  }) async {
+    final userDoc =
+        _firestore.collection(FirebaseConstants.usersCollection).doc(userEmail);
+    final docId = emi.autoExpenseDocId(installmentNumber);
+    final isCardEmi = emi.isCreditCardEmi;
+
+    final batch = _firestore.batch();
+    batch.set(
+      userDoc.collection(FirebaseConstants.expenseCollection).doc(docId),
+      {
+        FirebaseConstants.documentIdField: docId,
+        FirebaseConstants.amountField: emi.monthlyAmount,
+        FirebaseConstants.bankIdField: emi.bankId,
+        FirebaseConstants.expenseField:
+            '${emi.title} (EMI $installmentNumber/${emi.tenureMonths})',
+        FirebaseConstants.expenseCategoryField: emi.categoryId,
+        FirebaseConstants.transactionTypeField: isCardEmi
+            ? AppConstants.transactionTypeCreditExpense
+            : AppConstants.transactionTypeWithdraw,
+        FirebaseConstants.timestampField: postTimestamp,
+        FirebaseConstants.updatedAtField: DateTime.now(),
+        FirebaseConstants.sourceField:
+            isCardEmi ? 'emi_credit_card' : 'emi_auto',
+        FirebaseConstants.emiPlanIdField: emi.id,
+        if (isCardEmi) FirebaseConstants.creditCardIdField: emi.creditCardId,
+        if (isCardEmi)
+          FirebaseConstants.creditCardNameField: emi.creditCardName,
+      },
+    );
+
+    batch.update(
+      userDoc.collection(FirebaseConstants.emiPlansCollection).doc(emi.id),
+      {
+        'paidInstallments': installmentNumber,
+        'lastPostedMonth': monthKey,
+        'isActive': installmentNumber < emi.tenureMonths,
+        'updatedAt': DateTime.now(),
+      },
+    );
+
+    await batch.commit();
   }
 }

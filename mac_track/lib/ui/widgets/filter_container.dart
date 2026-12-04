@@ -35,8 +35,8 @@ class FilterContainer extends StatelessWidget {
           highlightColor: splashColor.withValues(alpha: 0.25),
           borderRadius: BorderRadius.circular(14.0),
           child: Container(
-            height: 72,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            height: 70,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -50,7 +50,7 @@ class FilterContainer extends StatelessWidget {
                   child: Icon(
                     icon,
                     color: AppColors.white,
-                    size: 14,
+                    size: 13,
                   ),
                 ),
                 Text(
@@ -59,7 +59,7 @@ class FilterContainer extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.white,
-                    fontSize: 13.5,
+                    fontSize: 12.2,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
