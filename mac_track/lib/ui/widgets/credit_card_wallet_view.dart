@@ -118,22 +118,18 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
     final emis = <String, List<EmiPlan>>{};
 
     for (final card in widget.cards) {
-      ledgers[card.id] = widget.ledgerResolver(card);
-      spends[card.id] = [];
-      payments[card.id] = [];
+      final ledger = widget.ledgerResolver(card);
+      ledgers[card.id] = ledger;
+      spends[card.id] = ledger.unpaidCharges.take(6).toList();
+      final settlements = widget.expenses
+          .where((tx) => tx.creditCardId == card.id && tx.isCardBillSettlement)
+          .toList();
+      final combinedPaid = <ExpenseItem>[
+        ...settlements,
+        ...ledger.paidCharges,
+      ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      payments[card.id] = combinedPaid.take(10).toList();
       emis[card.id] = [];
-    }
-
-    for (final tx in widget.expenses) {
-      final cid = tx.creditCardId;
-      if (cid == null) continue;
-      if (tx.isCreditExpense) {
-        final list = spends[cid];
-        if (list != null && list.length < 6) list.add(tx);
-      } else if (tx.isCardBillSettlement) {
-        final list = payments[cid];
-        if (list != null && list.length < 6) list.add(tx);
-      }
     }
 
     for (final emi in widget.emiPlans) {
@@ -477,8 +473,6 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
               : 'Auto-matched Bank',
           inr: widget.inr,
           onPayPressed: () => widget.onPayCard(card),
-          onEditPressed: () => widget.onEditCard(card),
-          onDeletePressed: () => widget.onDeleteCard(card),
         ),
       ),
     );
@@ -761,6 +755,7 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
       required IconData icon,
       required String label,
       required VoidCallback onTap,
+      Color? iconColor,
     }) {
       return Expanded(
         child: InkWell(
@@ -781,7 +776,11 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
                       width: 0.9,
                     ),
                   ),
-                  child: Icon(icon, size: 20, color: theme.iconTheme.color),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: iconColor ?? theme.iconTheme.color,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -813,14 +812,15 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
           onTap: widget.onOpenEmisTab,
         ),
         actionCircle(
-          icon: Icons.tune_rounded,
-          label: 'card setup',
+          icon: Icons.edit_outlined,
+          label: 'edit card',
           onTap: () => widget.onEditCard(card),
         ),
         actionCircle(
-          icon: Icons.add_card_rounded,
-          label: 'add card',
-          onTap: widget.onAddCard,
+          icon: Icons.delete_outline_rounded,
+          label: 'delete card',
+          iconColor: theme.colorScheme.error,
+          onTap: () => widget.onDeleteCard(card),
         ),
       ],
     );
@@ -886,11 +886,22 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
             ],
           ),
           if (_bottomTabIndex == 0)
-            _buildTxList(theme, recentSpends, 'No spends on ${card.cardName} yet')
+            _buildTxList(
+              theme,
+              recentSpends,
+              'No unpaid spends on ${card.cardName}',
+              ledger: _cachedLedgers[card.id],
+              isPaymentsTab: false,
+            )
           else if (_bottomTabIndex == 1)
             _buildLinkedEmisList(theme, linkedEmis, card)
           else
-            _buildTxList(theme, cardPayments, 'No bill payments recorded yet'),
+            _buildTxList(
+              theme,
+              cardPayments,
+              'No paid items or bill payments yet',
+              isPaymentsTab: true,
+            ),
         ],
       ),
     );
@@ -899,8 +910,10 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
   Widget _buildTxList(
     ThemeData theme,
     List<ExpenseItem> items,
-    String emptyMessage,
-  ) {
+    String emptyMessage, {
+    CreditCardLedger? ledger,
+    bool isPaymentsTab = false,
+  }) {
     if (widget.isLoading) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -945,39 +958,54 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
         children: [
           for (int i = 0; i < items.length; i++) ...[
             if (i > 0) const Divider(height: 14),
-            Row(
-              children: [
-                CategoryIconBadge(categoryName: items[i].categoryName, size: 32),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        items[i].title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+            Builder(
+              builder: (_) {
+                final item = items[i];
+                final remaining = (!isPaymentsTab && ledger != null)
+                    ? (ledger.remainingUnpaidByExpenseId[item.id] ?? item.amount)
+                    : item.amount;
+                final isPartiallyPaid = !isPaymentsTab && remaining < item.amount;
+                final subText = isPaymentsTab
+                    ? '${item.isCardBillSettlement ? 'Bill Payment' : 'Paid Expense'} • ${widget.bankNameResolver(item.bankId)} • ${DateFormat('dd MMM yy').format(item.timestamp)}'
+                    : (isPartiallyPaid
+                        ? '${widget.inr.format(remaining)} left of ${widget.inr.format(item.amount)} • ${DateFormat('dd MMM yy').format(item.timestamp)}'
+                        : '${widget.bankNameResolver(item.bankId)} • ${DateFormat('dd MMM yy').format(item.timestamp)}');
+
+                return Row(
+                  children: [
+                    CategoryIconBadge(categoryName: item.categoryName, size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            subText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
                       ),
-                      Text(
-                        '${widget.bankNameResolver(items[i].bankId)} • ${DateFormat('dd MMM yy').format(items[i].timestamp)}',
-                        style: theme.textTheme.bodySmall,
+                    ),
+                    Text(
+                      widget.inr.format(remaining),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: isPaymentsTab ? AppColors.secondaryGreen : null,
                       ),
-                    ],
-                  ),
-                ),
-                Text(
-                  widget.inr.format(items[i].amount),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: items[i].isCardBillSettlement
-                        ? AppColors.secondaryGreen
-                        : null,
-                  ),
-                ),
-              ],
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ],
@@ -1070,8 +1098,6 @@ class _LuxuryFlipCreditCard extends StatefulWidget {
   final String settlementBankName;
   final NumberFormat inr;
   final VoidCallback onPayPressed;
-  final VoidCallback onEditPressed;
-  final VoidCallback onDeletePressed;
 
   const _LuxuryFlipCreditCard({
     super.key,
@@ -1085,8 +1111,6 @@ class _LuxuryFlipCreditCard extends StatefulWidget {
     required this.settlementBankName,
     required this.inr,
     required this.onPayPressed,
-    required this.onEditPressed,
-    required this.onDeletePressed,
   });
 
   @override
@@ -1422,56 +1446,12 @@ class _LuxuryFlipCreditCardState extends State<_LuxuryFlipCreditCard> {
                   ],
                 ),
                 const Spacer(),
-                // Clean icon/outline-only actions with NO filled background button & NO Pay button
-                Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: widget.onEditPressed,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text(
-                        'Edit',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    TextButton.icon(
-                      onPressed: widget.onDeletePressed,
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFFFDA4AF),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                      label: const Text(
-                        'Delete',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    const Text(
-                      'Tap to flip',
-                      style: TextStyle(color: Colors.white54, fontSize: 11),
-                    ),
-                  ],
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'Tap to flip',
+                    style: TextStyle(color: Colors.white54, fontSize: 11),
+                  ),
                 ),
               ],
             ),

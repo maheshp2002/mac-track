@@ -9,6 +9,7 @@ import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/app_dropdown_field.dart';
 import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
+import 'package:mac_track/ui/widgets/modern_time_picker_dialog.dart';
 import 'package:mac_track/utils/reminders.dart';
 import 'package:provider/provider.dart';
 
@@ -38,11 +39,19 @@ class SetReminderDialogState extends State<SetReminderDialog> {
   late String _selectedFrequency;
   bool _hasExpiry = false;
   bool _isSaving = false;
+  bool _initialized = false;
+  ReminderItem? _resolvedExisting;
 
   @override
-  void initState() {
-    super.initState();
-    final e = widget.existingReminder;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+
+    final appData = context.read<AppDataProvider>();
+    final e = widget.existingReminder ??
+        appData.reminderForExpense(widget.documentId);
+    _resolvedExisting = e;
     final now = DateTime.now();
 
     _titleController = TextEditingController(
@@ -68,9 +77,9 @@ class SetReminderDialogState extends State<SetReminderDialog> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
+    final picked = await showDialog<TimeOfDay>(
       context: context,
-      initialTime: _time,
+      builder: (_) => ModernTimePickerDialog(initialTime: _time),
     );
     if (picked != null && mounted) {
       setState(() => _time = picked);
@@ -117,7 +126,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
 
     final intervalDays = int.tryParse(_intervalController.text.trim()) ?? 3;
     final now = DateTime.now();
-    final e = widget.existingReminder;
+    final e = _resolvedExisting;
 
     var effectiveStart = DateTime(
       _startDate.year,
@@ -132,10 +141,13 @@ class SetReminderDialogState extends State<SetReminderDialog> {
       effectiveStart = effectiveStart.add(const Duration(days: 1));
     }
 
+    final resolvedExpenseId = e?.expenseId ??
+        (widget.documentId.startsWith('rem_') ? null : widget.documentId);
+
     final reminder = ReminderItem(
       id: e?.id ?? widget.documentId,
       title: _titleController.text.trim(),
-      expenseId: e?.expenseId ?? widget.documentId,
+      expenseId: resolvedExpenseId,
       frequency: _selectedFrequency,
       customIntervalDays: intervalDays.clamp(1, 365),
       hour: _time.hour,
@@ -168,12 +180,15 @@ class SetReminderDialogState extends State<SetReminderDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final custom = theme.extension<AppThemeExtension>();
     final appData = context.watch<AppDataProvider>();
+    final existing = _resolvedExisting;
     final isCustom = _selectedFrequency == AppConstants.reminderCustom;
     final showExpiryOption = _selectedFrequency != AppConstants.reminderOnce;
+    final now = DateTime.now();
 
     return CommonDialog(
-      title: widget.existingReminder != null ? 'Edit Reminder' : 'Set Reminder',
+      title: existing != null ? 'Edit Reminder' : 'Set Reminder',
       showCloseButton: true,
       cancelText: 'Cancel',
       primaryActionText: _isSaving ? 'Saving...' : 'Save Reminder',
@@ -188,6 +203,80 @@ class SetReminderDialogState extends State<SetReminderDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (existing != null) ...[
+                Builder(
+                  builder: (_) {
+                    final nextFire = existing.nextFireTime(now);
+                    final expired = existing.isExpiredAt(now);
+                    final savedTime = DateFormat('hh:mm a').format(
+                      DateTime(2026, 1, 1, existing.hour, existing.minute),
+                    );
+                    final statusLabel = expired
+                        ? 'Expired • $savedTime (${existing.frequency})'
+                        : nextFire != null
+                            ? '${existing.frequency} • $savedTime • Next ${DateFormat('dd MMM').format(nextFire)}'
+                            : '${existing.frequency} • $savedTime • Paused';
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (expired
+                                ? AppColors.danger
+                                : AppColors.secondaryGreen)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: (expired
+                                  ? AppColors.danger
+                                  : AppColors.secondaryGreen)
+                              .withValues(alpha: 0.4),
+                          width: 0.7,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.alarm_on_rounded,
+                            size: 18,
+                            color: expired
+                                ? AppColors.danger
+                                : AppColors.secondaryGreen,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  existing.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  statusLabel,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: expired
+                                        ? AppColors.danger
+                                        : AppColors.secondaryGreen,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
               TextFormField(
                 controller: _titleController,
                 maxLength: 40,
@@ -290,39 +379,48 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                   ),
               ],
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      showDialog(
-                        context: context,
-                        builder: (_) => const RemindersListDialog(),
-                      );
-                    },
-                    icon: const Icon(Icons.notifications_active_outlined,
-                        size: 16),
-                    label: Text(
-                      'All Reminders (${appData.activeRemindersCount})',
-                    ),
+              if (existing == null)
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    showDialog(
+                      context: context,
+                      builder: (_) => const RemindersListDialog(),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.notifications_active_outlined,
+                    size: 16,
                   ),
-                  if (widget.existingReminder != null)
-                    TextButton(
+                  label: Text(
+                    'All Reminders (${appData.activeRemindersCount})',
+                  ),
+                )
+              else
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '1 reminder linked to this item',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: custom?.mutedTextColor,
+                      ),
+                    ),
+                    TextButton.icon(
                       onPressed: () async {
                         final nav = Navigator.of(context);
-                        await appData
-                            .deleteReminderItem(widget.existingReminder!.id);
+                        await appData.deleteReminderItem(existing.id);
                         showToast('Reminder removed');
                         if (mounted) nav.pop();
                       },
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.danger,
                       ),
-                      child: const Text('Remove'),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                      label: const Text('Remove'),
                     ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
         ),

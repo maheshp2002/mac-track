@@ -39,6 +39,7 @@ class FullScreenModalState extends State<FullScreenModal> {
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _expenseController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
   final TextEditingController _emiTotalAmountController = TextEditingController();
   final TextEditingController _emiMonthlyAmountController = TextEditingController();
 
@@ -98,7 +99,8 @@ class FullScreenModalState extends State<FullScreenModal> {
         (_selectedCreditCardId == null || _selectedCreditCardId!.isEmpty)) {
       return false;
     }
-    if (_selectedExpenseCategory == AppConstants.otherCategory &&
+    if (_isEditMode &&
+        _selectedExpenseCategory == AppConstants.otherCategory &&
         _expenseController.text.trim().isEmpty) {
       return false;
     }
@@ -108,7 +110,10 @@ class FullScreenModalState extends State<FullScreenModal> {
   bool get _isEmiFormValid {
     final monthly = num.tryParse(_emiMonthlyAmountController.text.trim());
     if (monthly == null || monthly <= 0) return false;
-    if (_expenseController.text.trim().isEmpty) return false;
+    if ((_selectedExpenseCategory == null || _selectedExpenseCategory!.isEmpty) &&
+        _expenseController.text.trim().isEmpty) {
+      return false;
+    }
     if (_selectedBankId == null || _selectedBankId!.isEmpty) return false;
     if (_assignEmiToCard &&
         (_selectedCreditCardId == null || _selectedCreditCardId!.isEmpty)) {
@@ -164,11 +169,11 @@ class FullScreenModalState extends State<FullScreenModal> {
           exp[FirebaseConstants.counterpartyPhoneField]?.toString();
       _selectedCreditCardId =
           exp[FirebaseConstants.creditCardIdField]?.toString();
+      _noteController.text = exp[FirebaseConstants.noteField]?.toString() ?? '';
     } else {
       if (categoryNames.isNotEmpty) {
         _selectedExpenseCategory = categoryNames.first;
         _selectedExpenseCategoryId = categoryMap[categoryNames.first];
-        _expenseController.text = categoryNames.first;
       }
       _selectedBankId = appData.selectedBankId ??
           appData.primaryBank?.bankId ??
@@ -185,6 +190,7 @@ class FullScreenModalState extends State<FullScreenModal> {
     _expenseFocusNode.dispose();
     _amountController.dispose();
     _expenseController.dispose();
+    _noteController.dispose();
     _emiTotalAmountController.dispose();
     _emiMonthlyAmountController.dispose();
     super.dispose();
@@ -198,7 +204,8 @@ class FullScreenModalState extends State<FullScreenModal> {
   }
 
   String? _validateExpenseTitle(String? value) {
-    if (_selectedExpenseCategory == AppConstants.otherCategory &&
+    if (_isEditMode &&
+        _selectedExpenseCategory == AppConstants.otherCategory &&
         (value == null || value.trim().isEmpty)) {
       return 'Enter a description';
     }
@@ -294,6 +301,13 @@ class FullScreenModalState extends State<FullScreenModal> {
       expenseData[FirebaseConstants.counterpartyPhoneField] = null;
     }
 
+    final trimmedNote = _noteController.text.trim();
+    if (trimmedNote.isNotEmpty) {
+      expenseData[FirebaseConstants.noteField] = trimmedNote;
+    } else if (_isEditMode) {
+      expenseData[FirebaseConstants.noteField] = null;
+    }
+
     setState(() => _isSaving = true);
     try {
       await appData.addOrUpdateExpense(
@@ -343,9 +357,13 @@ class FullScreenModalState extends State<FullScreenModal> {
         catName.toLowerCase();
     final now = DateTime.now();
 
+    final emiTitle = _expenseController.text.trim().isNotEmpty
+        ? _expenseController.text.trim()
+        : '$catName EMI';
+
     final plan = EmiPlan(
       id: 'emi_${now.microsecondsSinceEpoch}',
-      title: _expenseController.text.trim(),
+      title: emiTitle,
       totalAmount: total > 0 ? total : monthly * _emiTenureMonths,
       monthlyAmount: monthly,
       tenureMonths: _emiTenureMonths,
@@ -809,11 +827,13 @@ class FullScreenModalState extends State<FullScreenModal> {
                     _selectedExpenseCategoryId =
                         appData.categoryNameToId[selectedName];
 
-                    if (selectedName != AppConstants.otherCategory) {
-                      _expenseController.text = selectedName;
-                    } else if (_expenseController.text.isEmpty ||
-                        categories.contains(_expenseController.text)) {
-                      _expenseController.clear();
+                    if (_isEditMode) {
+                      if (selectedName != AppConstants.otherCategory) {
+                        _expenseController.text = selectedName;
+                      } else if (_expenseController.text.isEmpty ||
+                          categories.contains(_expenseController.text)) {
+                        _expenseController.clear();
+                      }
                     }
 
                     if (selectedName.toLowerCase() ==
@@ -990,8 +1010,14 @@ class FullScreenModalState extends State<FullScreenModal> {
           controller: _expenseController,
           focusNode: _expenseFocusNode,
           maxLength: 40,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Title / Particulars',
+            hintText: !_isEditMode
+                ? (_selectedExpenseCategory ?? AppConstants.otherCategory)
+                : null,
+            floatingLabelBehavior: !_isEditMode
+                ? FloatingLabelBehavior.always
+                : FloatingLabelBehavior.auto,
             counterText: '',
           ),
           validator: _validateExpenseTitle,
@@ -1035,6 +1061,19 @@ class FullScreenModalState extends State<FullScreenModal> {
               },
             ),
           ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _noteController,
+          maxLength: 500,
+          minLines: 2,
+          maxLines: 4,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Note (Optional)',
+            hintText: 'Add notes for this transaction...',
+            alignLabelWithHint: true,
+          ),
+        ),
       ],
     );
   }
@@ -1153,8 +1192,9 @@ class FullScreenModalState extends State<FullScreenModal> {
                     _selectedExpenseCategory = selectedName;
                     _selectedExpenseCategoryId =
                         appData.categoryNameToId[selectedName];
-                    if (_expenseController.text.isEmpty ||
-                        categories.contains(_expenseController.text)) {
+                    if (_isEditMode &&
+                        (_expenseController.text.isEmpty ||
+                            categories.contains(_expenseController.text))) {
                       _expenseController.text = '$selectedName EMI';
                     }
                   });
@@ -1175,8 +1215,12 @@ class FullScreenModalState extends State<FullScreenModal> {
         TextFormField(
           controller: _expenseController,
           maxLength: 40,
-          decoration: const InputDecoration(
-            labelText: 'EMI Plan Title (e.g. Phone EMI, Goa Trip EMI)',
+          decoration: InputDecoration(
+            labelText: 'EMI Plan Title',
+            hintText: '${_selectedExpenseCategory ?? 'Expense'} EMI',
+            floatingLabelBehavior: !_isEditMode
+                ? FloatingLabelBehavior.always
+                : FloatingLabelBehavior.auto,
             counterText: '',
           ),
           onChanged: (_) => setState(() {}),

@@ -21,12 +21,18 @@ class CreditCardLedger {
   final double totalRepayments;
   final double outstanding;
   final Map<String, double> unpaidByBank;
+  final List<ExpenseItem> unpaidCharges;
+  final List<ExpenseItem> paidCharges;
+  final Map<String, double> remainingUnpaidByExpenseId;
 
   const CreditCardLedger({
     required this.totalCharges,
     required this.totalRepayments,
     required this.outstanding,
     required this.unpaidByBank,
+    this.unpaidCharges = const [],
+    this.paidCharges = const [],
+    this.remainingUnpaidByExpenseId = const {},
   });
 
   static CreditCardLedger computeForCard({
@@ -56,16 +62,24 @@ class CreditCardLedger {
     charges.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
     // Allocate prior repayments FIFO against credit expenses so unpaid dues
-    // accurately stay mapped to the bank selected when creating each expense.
+    // accurately stay mapped to the bank selected when creating each expense,
+    // and paid vs unpaid charges separate cleanly into PAYMENTS vs RECENT.
     double remainingRepay = totalRepayments;
     final bankTotals = <String, double>{};
+    final unpaidCharges = <ExpenseItem>[];
+    final paidCharges = <ExpenseItem>[];
+    final remainingByExpense = <String, double>{};
+
     for (final c in charges) {
       if (c.amount <= remainingRepay) {
         remainingRepay -= c.amount;
+        paidCharges.add(c);
         continue;
       }
       final unpaidPart = c.amount - remainingRepay;
       remainingRepay = 0;
+      unpaidCharges.add(c);
+      remainingByExpense[c.id] = unpaidPart;
       final targetBank = c.bankId.isNotEmpty
           ? c.bankId
           : (card.defaultSettlementBankId.isNotEmpty
@@ -76,11 +90,17 @@ class CreditCardLedger {
       }
     }
 
+    unpaidCharges.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    paidCharges.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
     return CreditCardLedger(
       totalCharges: totalCharges,
       totalRepayments: totalRepayments,
       outstanding: outstanding,
       unpaidByBank: bankTotals,
+      unpaidCharges: unpaidCharges,
+      paidCharges: paidCharges,
+      remainingUnpaidByExpenseId: remainingByExpense,
     );
   }
 }
@@ -783,8 +803,27 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Returns the single reminder linked to [expenseId], if one exists.
+  ReminderItem? reminderForExpense(String expenseId) {
+    if (expenseId.isEmpty) return null;
+    for (final r in _reminders) {
+      if (r.expenseId == expenseId || r.id == expenseId) return r;
+    }
+    return null;
+  }
+
   Future<void> saveReminder(ReminderItem item) async {
     if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    // Enforce at most 1 reminder per transaction item
+    final expId = item.expenseId;
+    if (expId != null && expId.isNotEmpty) {
+      final duplicates = _reminders
+          .where((r) => (r.expenseId == expId || r.id == expId) && r.id != item.id)
+          .toList();
+      for (final dup in duplicates) {
+        await deleteReminderItem(dup.id);
+      }
+    }
     await _firebaseService.addData(
       _userEmail,
       item.id,

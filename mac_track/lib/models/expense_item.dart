@@ -29,6 +29,7 @@ class ExpenseItem {
   final String? creditCardId;
   final String? creditCardName;
   final String? emiPlanId;
+  final String? note;
   final Map<String, dynamic> raw;
 
   const ExpenseItem({
@@ -48,6 +49,7 @@ class ExpenseItem {
     this.creditCardId,
     this.creditCardName,
     this.emiPlanId,
+    this.note,
     required this.raw,
   });
 
@@ -128,6 +130,7 @@ class ExpenseItem {
       creditCardId: data[FirebaseConstants.creditCardIdField]?.toString(),
       creditCardName: data[FirebaseConstants.creditCardNameField]?.toString(),
       emiPlanId: data[FirebaseConstants.emiPlanIdField]?.toString(),
+      note: data[FirebaseConstants.noteField]?.toString(),
       raw: data,
     );
   }

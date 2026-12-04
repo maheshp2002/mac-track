@@ -1157,17 +1157,29 @@ class HomePageState extends State<HomePage> {
                                         ),
                                         SlidableAction(
                                           onPressed: (_) {
+                                            final existing = appData
+                                                .reminderForExpense(item.id);
                                             showDialog(
                                               context: context,
                                               builder: (_) => SetReminderDialog(
                                                 documentId: item.id,
                                                 reminderName: item.title,
+                                                existingReminder: existing,
                                               ),
                                             );
                                           },
-                                          backgroundColor: AppColors.amber,
+                                          backgroundColor: appData
+                                                      .reminderForExpense(
+                                                          item.id) !=
+                                                  null
+                                              ? AppColors.secondaryGreen
+                                              : AppColors.amber,
                                           foregroundColor: Colors.white,
-                                          icon: Icons.alarm_add_outlined,
+                                          icon: appData.reminderForExpense(
+                                                      item.id) !=
+                                                  null
+                                              ? Icons.alarm_on_rounded
+                                              : Icons.alarm_add_outlined,
                                         ),
                                       ],
                                     ),
@@ -1211,6 +1223,19 @@ class HomePageState extends State<HomePage> {
                                             item.categoryName,
                                             style: theme.textTheme.bodySmall,
                                           ),
+                                          if (appData.reminderForExpense(item.id)
+                                              case final rem?
+                                              when rem.isActive &&
+                                                  !rem.isExpiredAt(
+                                                      DateTime.now())) ...[
+                                            const SizedBox(width: 6),
+                                            const Icon(
+                                              Icons
+                                                  .notifications_active_outlined,
+                                              size: 13,
+                                              color: AppColors.secondaryGreen,
+                                            ),
+                                          ],
                                           if (item.isCreditExpense) ...[
                                             const SizedBox(width: 6),
                                             ConstrainedBox(

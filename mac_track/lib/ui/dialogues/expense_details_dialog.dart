@@ -27,6 +27,21 @@ class ExpenseDetailsDialog extends StatefulWidget {
 
 class ExpenseDetailsDialogState extends State<ExpenseDetailsDialog> {
   bool _isFlipped = false;
+  bool _isNoteExpanded = false;
+  final ScrollController _cardScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _cardScrollController.dispose();
+    super.dispose();
+  }
+
+  void _toggleNoteExpanded() {
+    setState(() => _isNoteExpanded = !_isNoteExpanded);
+    if (!_isNoteExpanded && _cardScrollController.hasClients) {
+      _cardScrollController.jumpTo(0);
+    }
+  }
 
   Color _lighten(Color color, [double amount = .05]) {
     final hsl = HSLColor.fromColor(color);
@@ -170,6 +185,10 @@ Sent via MacTrack
         : '-';
     final contactName = item.counterpartyName ?? '';
     final contactPhone = item.counterpartyPhone ?? '';
+    final hasCard = item.creditCardName != null && item.creditCardName!.isNotEmpty;
+    final hasRef = item.reference != null && item.reference!.isNotEmpty;
+    final noteText = (item.note ?? '').trim();
+    final collapsedMaxLines = contactPhone.isNotEmpty ? 2 : 3;
 
     Widget block(String label, String value) {
       return Column(
@@ -191,60 +210,141 @@ Sent via MacTrack
     }
 
     return Column(
+      mainAxisSize: _isNoteExpanded ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        block("Category", item.categoryName),
-        if (item.creditCardName != null && item.creditCardName!.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          block(
-            "Credit Card",
-            item.isCreditExpense
-                ? '${item.creditCardName!} (Paid on due date)'
-                : item.creditCardName!,
-          ),
-        ],
-        const SizedBox(height: 16),
-        GestureDetector(
-          onTap: item.isWithdraw ? () => _shareReminder(item) : null,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: block("Category", item.categoryName)),
+            if (hasCard) ...[
+              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: block(
+                  "Credit Card",
+                  item.isCreditExpense
+                      ? '${item.creditCardName!} (Due Date)'
+                      : item.creditCardName!,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: item.isWithdraw ? () => _shareReminder(item) : null,
+                child: Row(
                   children: [
-                    block("Contact", contactName.isEmpty ? "-" : contactName),
-                    if (contactPhone.isNotEmpty)
-                      Text(
-                        contactPhone,
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: AppColors.white70),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          block("Contact", contactName.isEmpty ? "-" : contactName),
+                          if (contactPhone.isNotEmpty)
+                            Text(
+                              contactPhone,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.white70),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (contactName.isNotEmpty && item.isWithdraw)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4),
+                        child: Icon(
+                          FeatherIcons.share2,
+                          color: AppColors.mintAccent,
+                          size: 16,
+                        ),
                       ),
                   ],
                 ),
               ),
-              if (contactName.isNotEmpty && item.isWithdraw)
-                const Icon(
-                  FeatherIcons.share2,
-                  color: AppColors.mintAccent,
-                  size: 18,
-                ),
+            ),
+            if (hasRef) ...[
+              const SizedBox(width: 12),
+              Expanded(child: block("Reference", item.reference!)),
             ],
-          ),
+          ],
         ),
-        if (item.reference != null && item.reference!.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          block("Reference", item.reference!),
-        ],
-        const Spacer(),
-        block("Last Updated", formattedUpdated),
-        const SizedBox(height: 6),
-        Align(
-          alignment: Alignment.bottomRight,
-          child: Text(
-            "Tap to flip back",
-            style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
+        const SizedBox(height: 8),
+        Text(
+          "Note",
+          style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
+        ),
+        const SizedBox(height: 2),
+        if (noteText.isEmpty)
+          Text(
+            "-",
+            style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.white),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final noteStyle =
+                  (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                color: AppColors.white,
+                fontSize: 13,
+                height: 1.32,
+              );
+              final painter = TextPainter(
+                text: TextSpan(text: noteText, style: noteStyle),
+                maxLines: collapsedMaxLines,
+                textDirection: Directionality.of(context),
+              )..layout(maxWidth: constraints.maxWidth);
+              final hasOverflow = painter.didExceedMaxLines;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    noteText,
+                    maxLines: _isNoteExpanded ? null : collapsedMaxLines,
+                    overflow: _isNoteExpanded
+                        ? TextOverflow.visible
+                        : TextOverflow.ellipsis,
+                    style: noteStyle,
+                  ),
+                  if (hasOverflow || _isNoteExpanded)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _toggleNoteExpanded,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          _isNoteExpanded ? 'Show less' : 'Show more',
+                          style: const TextStyle(
+                            color: AppColors.mintAccent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
+        if (_isNoteExpanded) const SizedBox(height: 12) else const Spacer(),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Updated: $formattedUpdated',
+              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
+            ),
+            Text(
+              "Tap to flip back",
+              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.white70),
+            ),
+          ],
         ),
       ],
     );
@@ -276,6 +376,8 @@ Sent via MacTrack
     final gradientStart = _darken(baseColor, 0.08);
     final gradientEnd = _lighten(baseColor, 0.06);
 
+    final canScrollExpanded = _isFlipped && _isNoteExpanded;
+
     return CommonDialog(
       title: 'Transaction Details',
       cancelText: 'Close',
@@ -283,49 +385,66 @@ Sent via MacTrack
       onPrimaryAction: () => _handleEdit(item),
       body: SizedBox(
         width: 520,
-        child: GestureDetector(
-          onTap: () => setState(() => _isFlipped = !_isFlipped),
-          child: TweenAnimationBuilder<double>(
-            duration: const Duration(milliseconds: 650),
-            curve: Curves.easeInOutCubic,
-            tween: Tween<double>(begin: 0, end: _isFlipped ? 1 : 0),
-            builder: (context, value, child) {
-              final angle = value * 3.1416;
-              final isBack = angle > 1.5708;
+        height: 260,
+        child: SingleChildScrollView(
+          controller: _cardScrollController,
+          clipBehavior: canScrollExpanded ? Clip.hardEdge : Clip.none,
+          physics: canScrollExpanded
+              ? const BouncingScrollPhysics()
+              : const NeverScrollableScrollPhysics(),
+          child: GestureDetector(
+            onTap: () => setState(() {
+              _isFlipped = !_isFlipped;
+              if (!_isFlipped) {
+                _isNoteExpanded = false;
+                if (_cardScrollController.hasClients) {
+                  _cardScrollController.jumpTo(0);
+                }
+              }
+            }),
+            child: TweenAnimationBuilder<double>(
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.easeInOutCubic,
+              tween: Tween<double>(begin: 0, end: _isFlipped ? 1 : 0),
+              builder: (context, value, child) {
+                final angle = value * 3.1416;
+                final isBack = angle > 1.5708;
 
-              return Transform(
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, 0.001)
-                  ..rotateY(angle),
-                alignment: Alignment.center,
-                child: Container(
-                  height: 260,
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    gradient: LinearGradient(
-                      colors: [gradientStart, gradientEnd],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 16,
-                        offset: const Offset(0, 8),
-                      )
-                    ],
-                  ),
-                  child: isBack
-                      ? Transform(
-                          alignment: Alignment.center,
-                          transform: Matrix4.rotationY(3.1416),
-                          child: _buildBackCard(theme, item),
+                return Transform(
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, 0.001)
+                    ..rotateY(angle),
+                  alignment: Alignment.center,
+                  child: Container(
+                    height: (isBack && _isNoteExpanded) ? null : 260,
+                    constraints: const BoxConstraints(minHeight: 260),
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      gradient: LinearGradient(
+                        colors: [gradientStart, gradientEnd],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          blurRadius: 16,
+                          offset: const Offset(0, 8),
                         )
-                      : _buildFrontCard(theme, item, bankName),
-                ),
-              );
-            },
+                      ],
+                    ),
+                    child: isBack
+                        ? Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.rotationY(3.1416),
+                            child: _buildBackCard(theme, item),
+                          )
+                        : _buildFrontCard(theme, item, bankName),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),

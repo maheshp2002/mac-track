@@ -6,16 +6,21 @@ import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/credit_card_item.dart';
 import 'package:mac_track/models/emi_plan.dart';
 import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/models/reminder_item.dart';
 import 'package:mac_track/services/account_backup_service.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/floating_bottom_nav.dart';
+import 'package:mac_track/ui/components/full_screen_modal.dart';
+import 'package:mac_track/ui/components/set_reminder.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
+import 'package:mac_track/ui/dialogues/expense_details_dialog.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
 import 'package:mac_track/ui/widgets/credit_card_wallet_view.dart';
+import 'package:mac_track/ui/widgets/modern_time_picker_dialog.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -363,7 +368,108 @@ void main() {
       expenses: [deposit, creditExpense, billPay],
     );
     expect(ledgerAfter.outstanding, 2000);
+    expect(ledgerAfter.paidCharges, isEmpty);
+    expect(ledgerAfter.unpaidCharges.map((e) => e.id).toList(), ['cc_exp_1']);
+    expect(ledgerAfter.remainingUnpaidByExpenseId['cc_exp_1'], 2000);
     expect(kDefaultCategories.contains(AppConstants.tripCategory), isTrue);
+  });
+
+  test('CreditCardLedger splits paid and unpaid charges FIFO for Recent vs Payments tabs', () {
+    final created = DateTime(2026, 12, 1);
+    final card = CreditCardItem(
+      id: 'cc_fifo',
+      cardName: 'Axis Ace',
+      bankId: 'axis',
+      issuerName: 'Axis Bank',
+      defaultSettlementBankId: 'axis',
+      monthlyLimit: 50000,
+      billGenDay: 1,
+      dueDay: 20,
+      autoPayEnabled: false,
+      autoPayMode: CreditCardItem.payModeFull,
+      minPayPercent: 5,
+      settledMonths: const {},
+      createdAt: created,
+      updatedAt: created,
+    );
+
+    final olderCharge = ExpenseItem(
+      id: 'c_old',
+      amount: 500,
+      bankId: 'axis',
+      title: 'Coffee',
+      categoryId: 'food',
+      categoryName: 'Food',
+      transactionType: AppConstants.transactionTypeCreditExpense,
+      timestamp: DateTime(2026, 12, 2, 10),
+      creditCardId: 'cc_fifo',
+      creditCardName: 'Axis Ace',
+      raw: const {},
+    );
+
+    final newerCharge = ExpenseItem(
+      id: 'c_new',
+      amount: 2000,
+      bankId: 'axis',
+      title: 'Groceries',
+      categoryId: 'shopping',
+      categoryName: 'Shopping',
+      transactionType: AppConstants.transactionTypeCreditExpense,
+      timestamp: DateTime(2026, 12, 3, 12),
+      creditCardId: 'cc_fifo',
+      creditCardName: 'Axis Ace',
+      raw: const {},
+    );
+
+    final partialPay = ExpenseItem(
+      id: 'pay_partial',
+      amount: 1000,
+      bankId: 'axis',
+      title: 'Axis Ace (Early Pay)',
+      categoryId: 'utilities',
+      categoryName: 'Utilities',
+      transactionType: AppConstants.transactionTypeWithdraw,
+      timestamp: DateTime(2026, 12, 4, 9),
+      source: 'credit_card_bill_pay',
+      creditCardId: 'cc_fifo',
+      creditCardName: 'Axis Ace',
+      raw: const {},
+    );
+
+    final partialLedger = CreditCardLedger.computeForCard(
+      card: card,
+      expenses: [newerCharge, olderCharge, partialPay],
+    );
+    expect(partialLedger.outstanding, 1500);
+    expect(partialLedger.paidCharges.map((e) => e.id).toList(), ['c_old']);
+    expect(partialLedger.unpaidCharges.map((e) => e.id).toList(), ['c_new']);
+    expect(partialLedger.remainingUnpaidByExpenseId['c_new'], 1500);
+
+    final fullPay = ExpenseItem(
+      id: 'pay_rest',
+      amount: 1500,
+      bankId: 'axis',
+      title: 'Axis Ace (Bill Pay)',
+      categoryId: 'utilities',
+      categoryName: 'Utilities',
+      transactionType: AppConstants.transactionTypeWithdraw,
+      timestamp: DateTime(2026, 12, 5, 9),
+      source: 'credit_card_bill_pay',
+      creditCardId: 'cc_fifo',
+      creditCardName: 'Axis Ace',
+      raw: const {},
+    );
+
+    final fullLedger = CreditCardLedger.computeForCard(
+      card: card,
+      expenses: [newerCharge, olderCharge, partialPay, fullPay],
+    );
+    expect(fullLedger.outstanding, 0);
+    expect(fullLedger.unpaidCharges, isEmpty);
+    expect(
+      fullLedger.paidCharges.map((e) => e.id).toList(),
+      ['c_new', 'c_old'],
+    );
   });
 
   test('EmiPlan supports normal bank EMIs and Credit Card EMIs', () {
@@ -459,6 +565,9 @@ void main() {
       ),
     ];
 
+    CreditCardItem? editedCard;
+    CreditCardItem? deletedCard;
+
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.darkTheme,
@@ -481,8 +590,8 @@ void main() {
               ),
               bankNameResolver: (id) => id.toUpperCase(),
               onPayCard: (_) {},
-              onEditCard: (_) {},
-              onDeleteCard: (_) {},
+              onEditCard: (c) => editedCard = c,
+              onDeleteCard: (c) => deletedCard = c,
               onAddCard: () {},
               onOpenEmisTab: () {},
             ),
@@ -496,28 +605,41 @@ void main() {
     expect(find.text('Swipe card • 1/2'), findsOneWidget);
     expect(find.text('INFO LIMIT'), findsOneWidget);
     expect(find.text('RECENT'), findsOneWidget);
+    expect(find.text('edit card'), findsOneWidget);
+    expect(find.text('delete card'), findsOneWidget);
+    expect(find.text('card setup'), findsNothing);
+    expect(find.text('add card'), findsNothing);
     expect(
       find.descendant(of: firstCard, matching: find.text('Pay now')),
       findsOneWidget,
     );
 
-    // Flip active front card -> back shows Edit & Delete, NO Pay now on back
+    // Flip active front card -> back has NO Edit, Delete, or Pay now buttons
     await tester.tap(
       find.descendant(of: firstCard, matching: find.text('Tap card to flip')),
     );
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: firstCard, matching: find.text('Edit')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(of: firstCard, matching: find.text('Delete')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(of: firstCard, matching: find.text('Pay now')),
       findsNothing,
     );
+
+    // Bottom quick actions edit & delete target active card
+    await tester.tap(find.text('edit card'));
+    await tester.pumpAndSettle();
+    expect(editedCard?.id, 'c1');
+
+    await tester.tap(find.text('delete card'));
+    await tester.pumpAndSettle();
+    expect(deletedCard?.id, 'c1');
 
     // Swiping down moves card into wallet and switches to card 2/2
     await tester.drag(firstCard, const Offset(0, 130));
@@ -645,4 +767,303 @@ void main() {
       throwsFormatException,
     );
   });
+
+  testWidgets('FullScreenModal keeps title empty with category placeholder in create mode and pre-fills note in edit mode',
+      (WidgetTester tester) async {
+    final appData = _FakeAppDataProvider(
+      expenses: const [],
+      userBanks: const [
+        UserBankItem(
+          documentId: 'b1',
+          bankId: 'hdfc',
+          name: 'HDFC Bank',
+          image: '',
+          isPrimary: true,
+        ),
+      ],
+    );
+
+    // Create mode
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppDataProvider>.value(
+        value: appData,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const FullScreenModal(expense: null, expenseId: null),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fieldsCreate = tester
+        .widgetList<TextFormField>(find.byType(TextFormField))
+        .toList();
+    // 0: Amount, 1: Title / Particulars, 2: Note (Optional)
+    expect(fieldsCreate[1].controller?.text ?? '', isEmpty);
+    final textFieldsCreate = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .toList();
+    expect(textFieldsCreate[1].decoration?.hintText, 'Food');
+    expect(textFieldsCreate[2].maxLength, 500);
+
+    // Select another category in create mode -> title still stays empty, placeholder changes
+    await tester.tap(find.text('Food').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Travel').last);
+    await tester.pumpAndSettle();
+
+    final fieldsAfterPick = tester
+        .widgetList<TextFormField>(find.byType(TextFormField))
+        .toList();
+    final textFieldsAfterPick = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .toList();
+    expect(fieldsAfterPick[1].controller?.text ?? '', isEmpty);
+    expect(textFieldsAfterPick[1].decoration?.hintText, 'Travel');
+
+    // Edit mode keeps existing behavior + pre-fills note
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppDataProvider>.value(
+        value: appData,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: FullScreenModal(
+            key: const ValueKey('edit_modal'),
+            expenseId: 'e_edit',
+            expense: {
+              FirebaseConstants.amountField: 350,
+              FirebaseConstants.bankIdField: 'hdfc',
+              FirebaseConstants.expenseField: 'Team Lunch',
+              FirebaseConstants.expenseCategoryField: 'food',
+              FirebaseConstants.transactionTypeField:
+                  AppConstants.transactionTypeWithdraw,
+              FirebaseConstants.timestampField: DateTime(2026, 12, 5),
+              FirebaseConstants.noteField: 'Split with 3 teammates',
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fieldsEdit = tester
+        .widgetList<TextFormField>(find.byType(TextFormField))
+        .toList();
+    expect(fieldsEdit[1].controller?.text, 'Team Lunch');
+    expect(fieldsEdit[2].controller?.text, 'Split with 3 teammates');
+  });
+
+  testWidgets('ExpenseDetailsDialog shows notes on back with Show more/less and keeps popup height fixed',
+      (WidgetTester tester) async {
+    final longNote = List.generate(
+      14,
+      (i) => 'Line detail note item #${i + 1} for monthly reimbursement audit.',
+    ).join(' ');
+
+    final exp = ExpenseItem.fromMap('exp_note', {
+      FirebaseConstants.amountField: 1850,
+      FirebaseConstants.bankIdField: 'hdfc',
+      FirebaseConstants.expenseField: 'Team Offsite Dinner',
+      FirebaseConstants.expenseCategoryField: 'Food',
+      FirebaseConstants.transactionTypeField:
+          AppConstants.transactionTypeWithdraw,
+      FirebaseConstants.timestampField: DateTime(2026, 12, 5),
+      FirebaseConstants.updatedAtField: DateTime(2026, 12, 5),
+      FirebaseConstants.noteField: longNote,
+    });
+    expect(exp.note, longNote);
+
+    final appData = _FakeAppDataProvider(expenses: [exp]);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppDataProvider>.value(
+        value: appData,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const ExpenseDetailsDialog(
+            email: 'user@example.com',
+            selectedExpenseId: 'exp_note',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Flip to back card
+    await tester.tap(find.text('Tap card for details'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Note'), findsOneWidget);
+    expect(find.text('Show more'), findsOneWidget);
+    expect(find.text('Show less'), findsNothing);
+
+    final dialogSizeBefore = tester.getSize(find.byType(AlertDialog));
+
+    // Tap Show more -> stays on back card, shows Show less, popup height stays fixed
+    await tester.tap(find.text('Show more'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Show less'), findsOneWidget);
+    expect(find.text('Show more'), findsNothing);
+    expect(tester.getSize(find.byType(AlertDialog)).height, dialogSizeBefore.height);
+
+    // Scroll inside the fixed-height popup to reach Show less and tap it
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -220),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Show less'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Show more'), findsOneWidget);
+    expect(find.text('Show less'), findsNothing);
+    expect(tester.getSize(find.byType(AlertDialog)).height, dialogSizeBefore.height);
+  });
+
+  testWidgets('ModernTimePickerDialog applies preset and AM/PM toggle cleanly',
+      (WidgetTester tester) async {
+    TimeOfDay? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                picked = await showDialog<TimeOfDay>(
+                  context: context,
+                  builder: (_) => const ModernTimePickerDialog(
+                    initialTime: TimeOfDay(hour: 9, minute: 0),
+                  ),
+                );
+              },
+              child: const Text('Pick Time'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Pick Time'));
+    await tester.pumpAndSettle();
+    expect(find.text('09 : 00'), findsOneWidget);
+
+    await tester.tap(find.text('6:00 PM'));
+    await tester.pumpAndSettle();
+    expect(find.text('06 : 00'), findsOneWidget);
+
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(picked, const TimeOfDay(hour: 18, minute: 0));
+  });
+
+  testWidgets('SetReminderDialog shows single item reminder in Edit mode without All Reminders link',
+      (WidgetTester tester) async {
+    final now = DateTime.now();
+    final existing = ReminderItem(
+      id: 'exp_rent',
+      expenseId: 'exp_rent',
+      title: 'House Rent',
+      frequency: AppConstants.reminderMonthly,
+      hour: 10,
+      minute: 30,
+      startDate: now.add(const Duration(days: 1)),
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final appData = _FakeAppDataProvider(
+      expenses: const [],
+      reminders: [existing],
+    );
+
+    // Passing only documentId (no explicit existingReminder) auto-resolves item's 1 reminder
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppDataProvider>.value(
+        value: appData,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const SetReminderDialog(
+            documentId: 'exp_rent',
+            reminderName: 'House Rent',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Reminder'), findsOneWidget);
+    expect(find.text('1 reminder linked to this item'), findsOneWidget);
+    expect(find.text('Remove'), findsOneWidget);
+    expect(find.textContaining('All Reminders'), findsNothing);
+
+    // Tapping time button opens custom ModernTimePickerDialog (not generic picker)
+    await tester.tap(find.byIcon(Icons.access_time_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Time'), findsOneWidget);
+    expect(find.text('9:00 AM'), findsOneWidget);
+  });
+}
+
+class _FakeAppDataProvider extends ChangeNotifier implements AppDataProvider {
+  @override
+  final List<ExpenseItem> expenses;
+
+  @override
+  final List<UserBankItem> userBanks;
+
+  @override
+  final List<ReminderItem> reminders;
+
+  @override
+  final List<CreditCardItem> creditCards = const [];
+
+  @override
+  final String? selectedBankId = null;
+
+  _FakeAppDataProvider({
+    required this.expenses,
+    this.userBanks = const [],
+    this.reminders = const [],
+  });
+
+  @override
+  int get activeRemindersCount => reminders.where((r) => r.isActive).length;
+
+  @override
+  ReminderItem? reminderForExpense(String expenseId) {
+    for (final r in reminders) {
+      if (r.expenseId == expenseId || r.id == expenseId) return r;
+    }
+    return null;
+  }
+
+  @override
+  List<String> get categoryNames => kDefaultCategories;
+
+  @override
+  Map<String, String> get categoryNameToId =>
+      {for (final c in kDefaultCategories) c: c.toLowerCase()};
+
+  @override
+  Map<String, String> get categoryIdToName =>
+      {for (final c in kDefaultCategories) c.toLowerCase(): c};
+
+  @override
+  UserBankItem? get primaryBank => userBanks.firstOrNull;
+
+  @override
+  CreditCardItem? creditCardById(String? id) =>
+      creditCards.where((c) => c.id == id).firstOrNull;
+
+  @override
+  String bankDisplayName(String bankId) {
+    final hit = userBanks.where((b) => b.bankId == bankId).firstOrNull;
+    return hit?.name ?? bankId.toUpperCase();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

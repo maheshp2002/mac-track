@@ -67,4 +67,5 @@ class FirebaseConstants {
   static const String creditCardNameField = 'creditCardName';
   static const String emiPlanIdField = 'emiPlanId';
   static const String billingMonthKeyField = 'billingMonthKey';
+  static const String noteField = 'note';
 }
