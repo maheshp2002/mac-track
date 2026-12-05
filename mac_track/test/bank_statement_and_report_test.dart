@@ -3,6 +3,8 @@ import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
+import 'package:mac_track/models/reminder_item.dart';
+import 'package:mac_track/services/account_backup_service.dart';
 import 'package:mac_track/services/report_export_service.dart';
 import 'package:mac_track/utils/bank_statement_parser.dart';
 import 'package:mac_track/utils/report_analytics.dart';
@@ -223,6 +225,141 @@ Sl. No.,Transaction Date,Value Date,Description,Chq / Ref No.,Amount,Dr / Cr,Bal
       // ZIP/XLSX magic bytes PK
       expect(excelBytes[0], 0x50);
       expect(excelBytes[1], 0x4B);
+    });
+
+    test('includes credit cards and EMIs in report summary and exports',
+        () async {
+      final txns = [
+        ...sampleTxns,
+        ExpenseItem(
+          id: '4',
+          amount: 4500,
+          bankId: 'hdfc',
+          title: 'Amazon Shopping',
+          categoryId: 'shopping',
+          categoryName: 'Shopping',
+          transactionType: AppConstants.transactionTypeCreditExpense,
+          timestamp: DateTime(2026, 11, 15),
+          creditCardId: 'cc_1',
+          creditCardName: 'HDFC Millennia',
+          raw: const {},
+        ),
+        ExpenseItem(
+          id: '5',
+          amount: 2500,
+          bankId: 'hdfc',
+          title: 'Laptop (EMI 2/6)',
+          categoryId: 'shopping',
+          categoryName: 'Shopping',
+          transactionType: AppConstants.transactionTypeWithdraw,
+          timestamp: DateTime(2026, 11, 18),
+          emiPlanId: 'emi_1',
+          source: 'emi_auto',
+          raw: const {},
+        ),
+      ];
+
+      final summary = ReportSummary.compute(
+        txns,
+        bankNameResolver: (id) => id.toUpperCase(),
+      );
+
+      expect(summary.totalCreditSpend, 4500);
+      expect(summary.creditSpendCount, 1);
+      expect(summary.totalEmiSpend, 2500);
+      expect(summary.emiTxnCount, 1);
+
+      const cards = [
+        CreditCardReportRow(
+          cardId: 'cc_1',
+          cardName: 'HDFC Millennia',
+          issuerName: 'HDFC Bank',
+          monthlyLimit: 100000,
+          periodSpend: 4500,
+          outstanding: 4500,
+          dueDay: 5,
+          autoPayEnabled: true,
+        ),
+      ];
+      const emis = [
+        EmiReportRow(
+          emiId: 'emi_1',
+          title: 'Laptop',
+          accountLabel: 'HDFC',
+          monthlyAmount: 2500,
+          totalAmount: 15000,
+          paidInstallments: 2,
+          tenureMonths: 6,
+          remainingAmount: 10000,
+          isActive: true,
+          isCreditCardEmi: false,
+        ),
+      ];
+
+      final exportService = ReportExportService();
+      final pdfBytes = await exportService.generatePdfReportBytes(
+        transactions: txns,
+        summary: summary,
+        periodLabel: '01 Nov 2026 - 30 Nov 2026',
+        bankLabel: 'All Banks',
+        userEmail: 'test@example.com',
+        bankNameResolver: (id) => id.toUpperCase(),
+        creditCardRows: cards,
+        emiRows: emis,
+      );
+      expect(utf8.decode(pdfBytes.sublist(0, 4)), '%PDF');
+
+      final excelBytes = exportService.generateExcelReportBytes(
+        transactions: txns,
+        summary: summary,
+        periodLabel: '01 Nov 2026 - 30 Nov 2026',
+        bankLabel: 'All Banks',
+        userEmail: 'test@example.com',
+        bankNameResolver: (id) => id.toUpperCase(),
+        creditCardRows: cards,
+        emiRows: emis,
+      );
+      final decodedExcel = Excel.decodeBytes(excelBytes);
+      expect(decodedExcel.tables.containsKey('Credit Cards'), isTrue);
+      expect(decodedExcel.tables.containsKey('EMI Plans'), isTrue);
+    });
+  });
+
+  group('AccountBackupService reminder round-trip', () {
+    test('preserves active reminder fields across JSON encode and decode', () {
+      final start = DateTime(2027, 1, 10, 9, 30);
+      final reminder = ReminderItem(
+        id: 'rem_test_1',
+        title: 'Credit Card Bill',
+        frequency: AppConstants.reminderMonthly,
+        hour: 9,
+        minute: 30,
+        startDate: start,
+        isActive: true,
+        createdAt: start,
+        updatedAt: start,
+      );
+
+      final jsonStr = AccountBackupService.encodeBackupJson(
+        sourceEmail: 'a@example.com',
+        collections: {
+          FirebaseConstants.remindersCollection: {
+            reminder.id: reminder.toMap(),
+          },
+        },
+      );
+
+      final payload = AccountBackupService.decodeBackupJson(jsonStr);
+      final restoredMap = payload
+          .collections[FirebaseConstants.remindersCollection]?['rem_test_1'];
+      expect(restoredMap, isNotNull);
+
+      final restored = ReminderItem.fromMap('rem_test_1', restoredMap!);
+      expect(restored.title, 'Credit Card Bill');
+      expect(restored.frequency, AppConstants.reminderMonthly);
+      expect(restored.hour, 9);
+      expect(restored.minute, 30);
+      expect(restored.isActive, isTrue);
     });
   });
 }

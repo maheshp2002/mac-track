@@ -47,6 +47,7 @@ class FullScreenModalState extends State<FullScreenModal> {
   late FocusNode _expenseFocusNode;
 
   String? _selectedBankId;
+  String? _selectedTargetBankId;
   String? _selectedCreditCardId;
   String? _selectedExpenseCategory;
   String? _selectedExpenseCategoryId;
@@ -91,10 +92,22 @@ class FullScreenModalState extends State<FullScreenModal> {
       (_selectedExpenseCategory ?? '').toLowerCase() ==
       AppConstants.salaryCategory.toLowerCase();
 
+  bool get _isSelfTransferSelected =>
+      _entryModeIndex == 0 &&
+      (_selectedExpenseCategory ?? '').toLowerCase() ==
+          AppConstants.selfTransferCategory.toLowerCase();
+
   bool get _isManualFormValid {
     final amt = num.tryParse(_amountController.text.trim());
     if (amt == null || amt <= 0) return false;
     if (_selectedBankId == null || _selectedBankId!.isEmpty) return false;
+    if (!_isEditMode &&
+        _isSelfTransferSelected &&
+        (_selectedTargetBankId == null ||
+            _selectedTargetBankId!.isEmpty ||
+            _selectedTargetBankId == _selectedBankId)) {
+      return false;
+    }
     if (_isCreditExpenseSelected &&
         (_selectedCreditCardId == null || _selectedCreditCardId!.isEmpty)) {
       return false;
@@ -169,6 +182,8 @@ class FullScreenModalState extends State<FullScreenModal> {
           exp[FirebaseConstants.counterpartyPhoneField]?.toString();
       _selectedCreditCardId =
           exp[FirebaseConstants.creditCardIdField]?.toString();
+      _selectedTargetBankId =
+          exp[FirebaseConstants.targetBankIdField]?.toString();
       _noteController.text = exp[FirebaseConstants.noteField]?.toString() ?? '';
     } else {
       if (categoryNames.isNotEmpty) {
@@ -310,6 +325,60 @@ class FullScreenModalState extends State<FullScreenModal> {
 
     setState(() => _isSaving = true);
     try {
+      if (!_isEditMode && _isSelfTransferSelected) {
+        if (_selectedTargetBankId == null ||
+            _selectedTargetBankId!.isEmpty ||
+            _selectedTargetBankId == _selectedBankId) {
+          showToast('Please select a different target bank account.',
+              isSuccess: false);
+          return;
+        }
+        final sourceBankName = appData.bankDisplayName(_selectedBankId!);
+        final targetBankName = appData.bankDisplayName(_selectedTargetBankId!);
+        final customTitle = _expenseController.text.trim();
+        final now = DateTime.now();
+
+        final sourceData = <String, dynamic>{
+          FirebaseConstants.amountField: amount,
+          FirebaseConstants.bankIdField: _selectedBankId,
+          FirebaseConstants.expenseField:
+              customTitle.isNotEmpty ? customTitle : 'Transfer to $targetBankName',
+          FirebaseConstants.transactionTypeField:
+              AppConstants.transactionTypeTransfer,
+          FirebaseConstants.expenseCategoryField: categoryId,
+          FirebaseConstants.timestampField: _selectedDate,
+          FirebaseConstants.updatedAtField: now,
+          FirebaseConstants.sourceField: 'self_transfer',
+          FirebaseConstants.targetBankIdField: _selectedTargetBankId,
+          if (trimmedNote.isNotEmpty) FirebaseConstants.noteField: trimmedNote,
+        };
+
+        final targetData = <String, dynamic>{
+          FirebaseConstants.amountField: amount,
+          FirebaseConstants.bankIdField: _selectedTargetBankId,
+          FirebaseConstants.expenseField: customTitle.isNotEmpty
+              ? customTitle
+              : 'Transfer from $sourceBankName',
+          FirebaseConstants.transactionTypeField:
+              AppConstants.transactionTypeDeposit,
+          FirebaseConstants.expenseCategoryField: categoryId,
+          FirebaseConstants.timestampField: _selectedDate,
+          FirebaseConstants.updatedAtField: now,
+          FirebaseConstants.sourceField: 'self_transfer',
+          FirebaseConstants.sourceBankIdField: _selectedBankId,
+          if (trimmedNote.isNotEmpty) FirebaseConstants.noteField: trimmedNote,
+        };
+
+        await appData.addSelfTransfer(
+          sourceExpenseData: sourceData,
+          targetExpenseData: targetData,
+        );
+        if (!mounted) return;
+        showToast('Self transfer saved');
+        Navigator.of(context).pop(AppConstants.refresh);
+        return;
+      }
+
       await appData.addOrUpdateExpense(
             documentId: _isEditMode ? widget.expenseId : null,
             data: expenseData,
@@ -668,7 +737,9 @@ class FullScreenModalState extends State<FullScreenModal> {
                         (_entryModeIndex == 0 && _isCreditExpenseSelected) ||
                                 (_entryModeIndex == 1 && _assignEmiToCard)
                             ? 'Settlement Bank (Deducted on Card Due Date)'
-                            : 'Bank Account',
+                            : (_isSelfTransferSelected
+                                ? 'Source Bank Account'
+                                : 'Bank Account'),
                         style: theme.textTheme.labelSmall,
                       ),
                       if (_entryModeIndex == 0 && _isCreditExpenseSelected)
@@ -713,6 +784,9 @@ class FullScreenModalState extends State<FullScreenModal> {
                               onTap: () {
                                 setState(() {
                                   _selectedBankId = isSelected ? null : bank.bankId;
+                                  if (_selectedTargetBankId == _selectedBankId) {
+                                    _selectedTargetBankId = null;
+                                  }
                                 });
                                 if (_entryModeIndex == 2 && _pickedFile != null) {
                                   _parseStatementPreview();
@@ -721,6 +795,78 @@ class FullScreenModalState extends State<FullScreenModal> {
                             );
                           }).toList(),
                         ),
+                      if (_isSelfTransferSelected) ...[
+                        const SizedBox(height: 18),
+                        Text(
+                          'Target Bank Account',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Select the destination bank receiving this self transfer.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        if (userBanks
+                            .where((b) => b.bankId != _selectedBankId)
+                            .isEmpty)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: custom?.cardBackgroundColor,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: custom?.cardBorderColor ?? Colors.grey,
+                              ),
+                            ),
+                            child: Text(
+                              'Add another bank account in the Banks tab to make a self bank transfer.',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          )
+                        else
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: userBanks
+                                .where((b) => b.bankId != _selectedBankId)
+                                .map((bank) {
+                              final isSelected =
+                                  _selectedTargetBankId == bank.bankId;
+                              return AppAnimatedChip(
+                                label: bank.name,
+                                leading: BankBadge(
+                                  bankName: bank.name,
+                                  size: 22,
+                                  onDarkSurface: isSelected,
+                                ),
+                                selected: isSelected,
+                                onTap: () {
+                                  setState(() {
+                                    _selectedTargetBankId =
+                                        isSelected ? null : bank.bankId;
+                                  });
+                                },
+                              );
+                            }).toList(),
+                          ),
+                      ],
+                      if (_entryModeIndex == 0) ...[
+                        const SizedBox(height: 18),
+                        TextFormField(
+                          controller: _noteController,
+                          maxLength: 500,
+                          minLines: 2,
+                          maxLines: 4,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            labelText: 'Note (Optional)',
+                            hintText: 'Add notes for this transaction...',
+                            alignLabelWithHint: true,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -842,6 +988,19 @@ class FullScreenModalState extends State<FullScreenModal> {
                           AppConstants.transactionTypeDeposit;
                       _selectedContactName = null;
                       _selectedContactPhone = null;
+                    } else if (selectedName.toLowerCase() ==
+                        AppConstants.selfTransferCategory.toLowerCase()) {
+                      _selectedTransactionType =
+                          AppConstants.transactionTypeTransfer;
+                      _selectedContactName = null;
+                      _selectedContactPhone = null;
+                      if (_selectedTargetBankId == null ||
+                          _selectedTargetBankId == _selectedBankId) {
+                        final other = appData.userBanks
+                            .where((b) => b.bankId != _selectedBankId)
+                            .firstOrNull;
+                        _selectedTargetBankId = other?.bankId;
+                      }
                     }
                   });
                 },
@@ -852,7 +1011,7 @@ class FullScreenModalState extends State<FullScreenModal> {
               child: AppDropdownField<String>(
                 label: 'Type',
                 value: _selectedTransactionType,
-                enabled: !_isSalaryCategorySelected,
+                enabled: !_isSalaryCategorySelected && !_isSelfTransferSelected,
                 maxMenuHeight: 240,
                 items: _transactionTypes.map((type) {
                   return AppDropdownItem<String>(
@@ -875,7 +1034,7 @@ class FullScreenModalState extends State<FullScreenModal> {
             ),
           ],
         ),
-        if (!_isSalaryCategorySelected) ...[
+        if (!_isSalaryCategorySelected && !_isSelfTransferSelected) ...[
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1038,7 +1197,10 @@ class FullScreenModalState extends State<FullScreenModal> {
             const SizedBox(width: 12),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _isSalaryCategorySelected ? null : _pickContact,
+                onPressed:
+                    (_isSalaryCategorySelected || _isSelfTransferSelected)
+                        ? null
+                        : _pickContact,
                 icon: const Icon(Icons.person_outline_rounded, size: 17),
                 label: Text(
                   _selectedContactName ?? 'Add Contact',
@@ -1061,19 +1223,6 @@ class FullScreenModalState extends State<FullScreenModal> {
               },
             ),
           ),
-        const SizedBox(height: 16),
-        TextFormField(
-          controller: _noteController,
-          maxLength: 500,
-          minLines: 2,
-          maxLines: 4,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Note (Optional)',
-            hintText: 'Add notes for this transaction...',
-            alignLabelWithHint: true,
-          ),
-        ),
       ],
     );
   }

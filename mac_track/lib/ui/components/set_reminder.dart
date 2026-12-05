@@ -407,11 +407,28 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () async {
-                        final nav = Navigator.of(context);
-                        await appData.deleteReminderItem(existing.id);
-                        showToast('Reminder removed');
-                        if (mounted) nav.pop();
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (ctx) => CommonDialog(
+                            title: 'Remove Reminder',
+                            isDestructive: true,
+                            primaryActionText: 'Remove',
+                            cancelText: 'Cancel',
+                            body: Text(
+                              'Remove reminder "${existing.title}" from this item?',
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                            onPrimaryAction: () async {
+                              final dialogNav = Navigator.of(ctx);
+                              final outerNav = Navigator.of(context);
+                              dialogNav.pop();
+                              await appData.deleteReminderItem(existing.id);
+                              showToast('Reminder removed');
+                              if (mounted) outerNav.pop();
+                            },
+                          ),
+                        );
                       },
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.danger,

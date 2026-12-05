@@ -174,6 +174,7 @@ const List<String> kDefaultCategories = [
   'Health & Fitness',
   'Rent',
   'Salary',
+  'Self Transfer',
   'Transfer',
   'Insurance',
   'Taxes',
@@ -204,6 +205,8 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool _isProcessingAutoSalary = false;
   bool _isProcessingAutoCardBill = false;
   bool _isProcessingAutoEmi = false;
+  bool _isRestoringBackup = false;
+  Future<void> _reminderSyncLock = Future<void>.value();
   String? _errorMessage;
 
   Map<String, dynamic> _masterBanks = {};
@@ -784,23 +787,34 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     _deactivateExpiredReminders();
   }
 
+  Future<T> _runReminderSync<T>(Future<T> Function() action) {
+    final next = _reminderSyncLock.then((_) => action(), onError: (_) => action());
+    _reminderSyncLock = next.then<void>((_) {}, onError: (_) {});
+    return next;
+  }
+
   Future<void> _deactivateExpiredReminders() async {
-    if (_userEmail.isEmpty) return;
-    final now = DateTime.now();
-    for (final r in _reminders) {
-      if (r.isActive && r.isExpiredAt(now)) {
-        await Reminders.cancelReminder(r.id);
-        await _firebaseService.updateDocumentFieldString(
-          _userEmail,
-          FirebaseConstants.remindersCollection,
-          r.id,
-          'isActive',
-          false,
-        );
-      } else if (r.isActive) {
-        await Reminders.scheduleReminderItem(r);
+    if (_userEmail.isEmpty || _isRestoringBackup) return;
+    await _runReminderSync(() async {
+      if (_userEmail.isEmpty || _isRestoringBackup) return;
+      final now = DateTime.now();
+      for (final r in _reminders) {
+        if (r.isActive && r.isExpiredAt(now)) {
+          await Reminders.cancelReminder(r.id);
+          await _firebaseService.updateDocumentFieldString(
+            _userEmail,
+            FirebaseConstants.remindersCollection,
+            r.id,
+            'isActive',
+            false,
+          );
+        } else if (r.isActive) {
+          try {
+            await Reminders.scheduleReminderItem(r, requestPermissions: false);
+          } catch (_) {}
+        }
       }
-    }
+    });
   }
 
   /// Returns the single reminder linked to [expenseId], if one exists.
@@ -885,6 +899,18 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
         FirebaseConstants.expenseCollection,
       );
     }
+  }
+
+  Future<void> addSelfTransfer({
+    required Map<String, dynamic> sourceExpenseData,
+    required Map<String, dynamic> targetExpenseData,
+  }) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.addSelfTransferAtomic(
+      userEmail: _userEmail,
+      sourceExpenseData: sourceExpenseData,
+      targetExpenseData: targetExpenseData,
+    );
   }
 
   Future<void> deleteExpense(String expenseId) async {
@@ -1208,39 +1234,78 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     return Uint8List.fromList(utf8.encode(jsonString));
   }
 
-  Future<void> importFullAccountBackup(
+  Future<int> importFullAccountBackup(
     AccountBackupPayload payload, {
     required bool replaceExisting,
   }) async {
     if (_userEmail.isEmpty) throw StateError('User not signed in.');
 
-    if (replaceExisting) {
-      for (final r in _reminders) {
-        await Reminders.cancelReminder(r.id);
-      }
-    }
+    await ensureNotificationPermissions();
 
-    await _firebaseService.restoreAllUserCollections(
+    _isRestoringBackup = true;
+    int scheduledCount = 0;
+    try {
+      if (replaceExisting) {
+        await _runReminderSync(() => Reminders.cancelAllReminders());
+      }
+
+      await _firebaseService.restoreAllUserCollections(
+        userEmail: _userEmail,
+        collections: payload.collections,
+        collectionNames: AccountBackupService.allUserCollections,
+        replaceExisting: replaceExisting,
+      );
+
+      final prefBankId = payload.preferences['selectedBankId']?.toString();
+      if (prefBankId != null && prefBankId.isNotEmpty) {
+        _selectedBankId = prefBankId;
+      }
+
+      final restoredReminders =
+          payload.collections[FirebaseConstants.remindersCollection] ?? const {};
+      scheduledCount = await _runReminderSync(() async {
+        int count = 0;
+        final now = DateTime.now();
+        for (final entry in restoredReminders.entries) {
+          final item = ReminderItem.fromMap(entry.key, entry.value);
+          if (item.isActive && !item.isExpiredAt(now)) {
+            try {
+              final ok = await Reminders.scheduleReminderItem(
+                item,
+                requestPermissions: false,
+              );
+              if (ok) count++;
+            } catch (_) {}
+          } else if (item.isActive && item.isExpiredAt(now)) {
+            await Reminders.cancelReminder(item.id);
+            await _firebaseService.updateDocumentFieldString(
+              _userEmail,
+              FirebaseConstants.remindersCollection,
+              item.id,
+              'isActive',
+              false,
+            );
+          }
+        }
+        return count;
+      });
+    } finally {
+      _isRestoringBackup = false;
+    }
+    return scheduledCount;
+  }
+
+  Future<void> clearLocalNotifications() async {
+    await _runReminderSync(() => Reminders.cancelAllReminders());
+  }
+
+  Future<void> deleteAllAccountData() async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await clearLocalNotifications();
+    await _firebaseService.deleteAllUserAccountData(
       userEmail: _userEmail,
-      collections: payload.collections,
       collectionNames: AccountBackupService.allUserCollections,
-      replaceExisting: replaceExisting,
     );
-
-    final prefBankId = payload.preferences['selectedBankId']?.toString();
-    if (prefBankId != null && prefBankId.isNotEmpty) {
-      _selectedBankId = prefBankId;
-    }
-
-    final restoredReminders =
-        payload.collections[FirebaseConstants.remindersCollection] ?? const {};
-    final now = DateTime.now();
-    for (final entry in restoredReminders.entries) {
-      final item = ReminderItem.fromMap(entry.key, entry.value);
-      if (item.isActive && !item.isExpiredAt(now)) {
-        await Reminders.scheduleReminderItem(item);
-      }
-    }
   }
 
   @override

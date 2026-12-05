@@ -22,6 +22,7 @@ class AppConstants {
   static const String emiToggle = 'EMI';
   static const String csvToggle = 'Statement';
   static const String salaryCategory = 'Salary';
+  static const String selfTransferCategory = 'Self Transfer';
 }
 
 class FirebaseConstants {
@@ -68,4 +69,7 @@ class FirebaseConstants {
   static const String emiPlanIdField = 'emiPlanId';
   static const String billingMonthKeyField = 'billingMonthKey';
   static const String noteField = 'note';
+  static const String targetBankIdField = 'targetBankId';
+  static const String sourceBankIdField = 'sourceBankId';
+  static const String linkedTransferIdField = 'linkedTransferId';
 }

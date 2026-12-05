@@ -136,6 +136,23 @@ class HomePageState extends State<HomePage> {
   Future<void> _deleteSelectedExpenses(AppDataProvider appData) async {
     if (_selectedExpenseIds.isEmpty) return;
     final count = _selectedExpenseIds.length;
+    final theme = Theme.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => CommonDialog(
+        title: 'Delete Transactions',
+        isDestructive: true,
+        primaryActionText: 'Delete',
+        cancelText: 'Cancel',
+        body: Text(
+          'Delete $count selected transaction${count == 1 ? '' : 's'}? This cannot be undone.',
+          style: theme.textTheme.bodyLarge,
+        ),
+        onPrimaryAction: () => Navigator.of(ctx).pop(true),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     try {
       await appData.deleteExpensesBatch(_selectedExpenseIds);
       showToast('$count transaction${count == 1 ? '' : 's'} deleted');
@@ -1124,8 +1141,7 @@ class HomePageState extends State<HomePage> {
                                               item.raw,
                                             );
                                           },
-                                          backgroundColor:
-                                              AppColors.secondaryGreen,
+                                          backgroundColor: AppColors.linkColor,
                                           foregroundColor: Colors.white,
                                           icon: Icons.edit_outlined,
                                         ),
@@ -1135,6 +1151,7 @@ class HomePageState extends State<HomePage> {
                                               context: context,
                                               builder: (ctx) => CommonDialog(
                                                 title: 'Delete Transaction',
+                                                isDestructive: true,
                                                 body: Text(
                                                   'Delete "${item.title}"?',
                                                   style:

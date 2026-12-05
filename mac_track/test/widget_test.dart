@@ -15,7 +15,10 @@ import 'package:mac_track/ui/components/floating_bottom_nav.dart';
 import 'package:mac_track/ui/components/full_screen_modal.dart';
 import 'package:mac_track/ui/components/set_reminder.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
+import 'package:mac_track/ui/delete_account_page.dart';
 import 'package:mac_track/ui/dialogues/expense_details_dialog.dart';
+import 'package:mac_track/ui/dialogues/manage_salary_dialog.dart';
+import 'package:mac_track/models/salary_schedule.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/calendar_range_picker_dialog.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
@@ -146,7 +149,8 @@ void main() {
 
     expect(find.text('Filter Transactions'), findsOneWidget);
     expect(find.text('Clear All Filters'), findsOneWidget);
-    expect(find.text('Backup & Restore'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Backup & Restore'), findsNothing);
     expect(find.textContaining('Reminders'), findsNothing);
 
     await tester.tap(find.text('Clear All Filters'));
@@ -1005,6 +1009,152 @@ void main() {
     expect(find.text('Select Time'), findsOneWidget);
     expect(find.text('9:00 AM'), findsOneWidget);
   });
+
+  testWidgets('FullScreenModal places Note below bank chips and supports Self Transfer source/target banks',
+      (WidgetTester tester) async {
+    final appData = _FakeAppDataProvider(
+      expenses: const [],
+      userBanks: const [
+        UserBankItem(
+          documentId: 'b1',
+          bankId: 'hdfc',
+          name: 'HDFC Bank',
+          image: '',
+          isPrimary: true,
+        ),
+        UserBankItem(
+          documentId: 'b2',
+          bankId: 'sbi',
+          name: 'SBI',
+          image: '',
+          isPrimary: false,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppDataProvider>.value(
+        value: appData,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const FullScreenModal(expense: null, expenseId: null),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Note field is positioned below the Bank Account chips
+    final bankLabelDy = tester.getTopLeft(find.text('Bank Account')).dy;
+    final noteFieldDy = tester.getTopLeft(find.text('Note (Optional)')).dy;
+    expect(noteFieldDy, greaterThan(bankLabelDy));
+
+    // Selecting Self Transfer category renames Bank Account -> Source Bank Account
+    // and shows Target Bank Account
+    await tester.tap(find.text('Food').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AppConstants.selfTransferCategory).last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Source Bank Account'), findsOneWidget);
+    expect(find.text('Target Bank Account'), findsOneWidget);
+  });
+
+  testWidgets('ManageSalaryDialog filters schedules by selectedBankId',
+      (WidgetTester tester) async {
+    final now = DateTime(2026, 12, 5);
+    final appData = _FakeAppDataProvider(
+      expenses: const [],
+      userBanks: const [
+        UserBankItem(
+          documentId: 'b1',
+          bankId: 'hdfc',
+          name: 'HDFC Bank',
+          image: '',
+          isPrimary: true,
+        ),
+        UserBankItem(
+          documentId: 'b2',
+          bankId: 'sbi',
+          name: 'SBI',
+          image: '',
+          isPrimary: false,
+        ),
+      ],
+      salaries: [
+        SalarySchedule(
+          id: 'sal_hdfc',
+          title: 'Tech Corp Salary',
+          amount: 80000,
+          bankId: 'hdfc',
+          dayOfMonth: 1,
+          hour: 9,
+          minute: 0,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        SalarySchedule(
+          id: 'sal_sbi',
+          title: 'Consulting Retainer',
+          amount: 30000,
+          bankId: 'sbi',
+          dayOfMonth: 5,
+          hour: 10,
+          minute: 0,
+          isActive: false,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppDataProvider>.value(
+        value: appData,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const ManageSalaryDialog(
+            email: 'u@example.com',
+            isTransactionMode: true,
+            selectedBankId: 'sbi',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Consulting Retainer'), findsOneWidget);
+    expect(find.text('Tech Corp Salary'), findsNothing);
+  });
+
+  testWidgets('DeleteAccountPage requires typing DELETE before enabling deletion button',
+      (WidgetTester tester) async {
+    final appData = _FakeAppDataProvider(expenses: const []);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeManager>(create: (_) => ThemeManager()),
+          ChangeNotifierProvider<AppDataProvider>.value(value: appData),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const DeleteAccountPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final buttonFinder = find.widgetWithText(
+      ElevatedButton,
+      'Permanently Delete Account & Data',
+    );
+    expect(tester.widget<ElevatedButton>(buttonFinder).onPressed, isNull);
+
+    await tester.enterText(find.byType(TextField), 'DELETE');
+    await tester.pump();
+    expect(tester.widget<ElevatedButton>(buttonFinder).onPressed, isNotNull);
+  });
 }
 
 class _FakeAppDataProvider extends ChangeNotifier implements AppDataProvider {
@@ -1018,7 +1168,16 @@ class _FakeAppDataProvider extends ChangeNotifier implements AppDataProvider {
   final List<ReminderItem> reminders;
 
   @override
+  final List<SalarySchedule> salaries;
+
+  @override
   final List<CreditCardItem> creditCards = const [];
+
+  @override
+  final List<EmiPlan> emiPlans = const [];
+
+  @override
+  final String userEmail = 'user@example.com';
 
   @override
   final String? selectedBankId = null;
@@ -1027,6 +1186,7 @@ class _FakeAppDataProvider extends ChangeNotifier implements AppDataProvider {
     required this.expenses,
     this.userBanks = const [],
     this.reminders = const [],
+    this.salaries = const [],
   });
 
   @override

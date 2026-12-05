@@ -72,6 +72,9 @@ class AppIcons {
     if (key.contains('salary') || key.contains('income') || key.contains('payroll')) {
       return const CategoryVisual(Icons.payments_rounded, Color(0xFF059669));
     }
+    if (key.contains('self transfer') || key.contains('self bank')) {
+      return const CategoryVisual(Icons.sync_alt_rounded, Color(0xFF0284C7));
+    }
     if (key.contains('transfer') || key.contains('upi') || key.contains('neft')) {
       return const CategoryVisual(Icons.swap_horiz_rounded, Color(0xFF2563EB));
     }

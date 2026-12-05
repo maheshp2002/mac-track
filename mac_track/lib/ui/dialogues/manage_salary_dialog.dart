@@ -69,7 +69,10 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
     final appData = context.watch<AppDataProvider>();
     final now = DateTime.now();
 
-    final schedules = appData.salaries;
+    final schedules = appData.salaries
+        .where((s) => s.bankId == widget.selectedBankId)
+        .toList();
+    final selectedBankName = appData.bankDisplayName(widget.selectedBankId);
     final salaryEntries = appData.expenses.where((entry) {
       if (entry.bankId != widget.selectedBankId) return false;
       if (!entry.isSalary) return false;
@@ -94,9 +97,42 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
       onPrimaryAction: () => _openSalaryEditor(),
       body: SizedBox(
         width: double.maxFinite,
-        height: 360,
+        height: 380,
         child: Column(
           children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: custom?.chipBackgroundColor,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: custom?.cardBorderColor ?? Colors.grey,
+                    width: 0.7,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    BankBadge(bankName: selectedBankName, size: 20),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        selectedBankName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             CurvedToggleButton(
               selectedIndex: _tabIndex,
               labels: [
@@ -144,7 +180,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
               ),
               const SizedBox(height: 10),
               Text(
-                'No monthly salary configured yet',
+                'No monthly salary configured for ${appData.bankDisplayName(widget.selectedBankId)}',
                 style: theme.textTheme.titleLarge,
                 textAlign: TextAlign.center,
               ),
@@ -221,6 +257,24 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
                     onChanged: isBusy
                         ? null
                         : (val) async {
+                            if (!val) {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => CommonDialog(
+                                  title: 'Pause Salary Schedule',
+                                  isDestructive: true,
+                                  primaryActionText: 'Pause',
+                                  cancelText: 'Cancel',
+                                  body: Text(
+                                    'Pause "${s.title}"? Monthly salary auto-deposits will stop until resumed.',
+                                    style: theme.textTheme.bodyLarge,
+                                  ),
+                                  onPrimaryAction: () =>
+                                      Navigator.of(ctx).pop(true),
+                                ),
+                              );
+                              if (confirmed != true || !mounted) return;
+                            }
                             setState(() => _busyIds.add(s.id));
                             try {
                               await appData.setSalaryActive(s.id, val);
@@ -331,6 +385,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
                               context: context,
                               builder: (ctx) => CommonDialog(
                                 title: 'Delete Salary Profile',
+                                isDestructive: true,
                                 body: Text(
                                   'Delete "${s.title}" schedule? Past credited deposits will stay in your history.',
                                   style: theme.textTheme.bodyLarge,
@@ -427,6 +482,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
                       context: context,
                       builder: (ctx) => CommonDialog(
                         title: 'Delete Salary Entry',
+                        isDestructive: true,
                         body: Text(
                           'Are you sure you want to delete this salary deposit?',
                           style: theme.textTheme.bodyLarge,

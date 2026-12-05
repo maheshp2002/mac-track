@@ -83,6 +83,7 @@ class _AccountsPageState extends State<AccountsPage> {
       context: context,
       builder: (ctx) => CommonDialog(
         title: 'Delete Bank Account',
+        isDestructive: true,
         primaryActionText: 'Delete',
         cancelText: 'Cancel',
         body: Text(
@@ -625,8 +626,14 @@ class _AccountsPageState extends State<AccountsPage> {
                                 ? Icons.pause_circle_outline_rounded
                                 : Icons.play_circle_outline_rounded,
                           ),
-                          onPressed: () =>
-                              appData.toggleEmiActive(emi, !emi.isActive),
+                          onPressed: () {
+                            if (emi.isActive) {
+                              _confirmPauseEmi(appData, emi);
+                            } else {
+                              appData.toggleEmiActive(emi, true);
+                              showToast('${emi.title} resumed');
+                            }
+                          },
                         ),
                       IconButton(
                         tooltip: 'Delete EMI',
@@ -646,6 +653,30 @@ class _AccountsPageState extends State<AccountsPage> {
     ];
   }
 
+  Future<void> _confirmPauseEmi(
+    AppDataProvider appData,
+    EmiPlan emi,
+  ) async {
+    showDialog(
+      context: context,
+      builder: (ctx) => CommonDialog(
+        title: 'Pause EMI Plan',
+        isDestructive: true,
+        primaryActionText: 'Pause',
+        cancelText: 'Cancel',
+        body: Text(
+          'Pause "${emi.title}"? Monthly installments will stop auto-posting until you resume it.',
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+        onPrimaryAction: () async {
+          Navigator.of(ctx).pop();
+          await appData.toggleEmiActive(emi, false);
+          showToast('${emi.title} paused');
+        },
+      ),
+    );
+  }
+
   Future<void> _confirmDeleteCard(
     AppDataProvider appData,
     CreditCardItem card,
@@ -654,6 +685,7 @@ class _AccountsPageState extends State<AccountsPage> {
       context: context,
       builder: (ctx) => CommonDialog(
         title: 'Delete Credit Card',
+        isDestructive: true,
         primaryActionText: 'Delete',
         cancelText: 'Cancel',
         body: Text(
@@ -677,6 +709,7 @@ class _AccountsPageState extends State<AccountsPage> {
       context: context,
       builder: (ctx) => CommonDialog(
         title: 'Delete EMI Plan',
+        isDestructive: true,
         primaryActionText: 'Delete',
         cancelText: 'Cancel',
         body: Text(

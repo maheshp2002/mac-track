@@ -252,9 +252,25 @@ class _RemindersListDialogState extends State<RemindersListDialog> {
                                       color: AppColors.danger,
                                     ),
                                     visualDensity: VisualDensity.compact,
-                                    onPressed: () async {
-                                      await appData.deleteReminderItem(r.id);
-                                      showToast('Reminder deleted');
+                                    onPressed: () {
+                                      showDialog(
+                                        context: context,
+                                        builder: (ctx) => CommonDialog(
+                                          title: 'Delete Reminder',
+                                          isDestructive: true,
+                                          primaryActionText: 'Delete',
+                                          cancelText: 'Cancel',
+                                          body: Text(
+                                            'Delete reminder "${r.title}"?',
+                                            style: theme.textTheme.bodyLarge,
+                                          ),
+                                          onPrimaryAction: () async {
+                                            Navigator.of(ctx).pop();
+                                            await appData.deleteReminderItem(r.id);
+                                            showToast('Reminder deleted');
+                                          },
+                                        ),
+                                      );
                                     },
                                   ),
                                 ],

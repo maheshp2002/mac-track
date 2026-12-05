@@ -33,6 +33,18 @@ class AccountBackupPayload {
       );
 }
 
+class BackupExportResult {
+  final String fileName;
+  final String path;
+  final bool shared;
+
+  const BackupExportResult({
+    required this.fileName,
+    required this.path,
+    required this.shared,
+  });
+}
+
 /// Lossless `.mactrack` account backup encoder, decoder, and file transfer service.
 /// Preserves Firestore `Timestamp`, `DateTime`, `GeoPoint`, exact document IDs,
 /// nested maps (such as credit card `settledMonths`), and user preferences.
@@ -213,7 +225,7 @@ class AccountBackupService {
     );
   }
 
-  Future<String> exportBackupFile({
+  Future<BackupExportResult?> exportBackupFile({
     required Uint8List bytes,
     required bool shareViaSheet,
   }) async {
@@ -221,17 +233,44 @@ class AccountBackupService {
         'MacTrack_Backup_${_fileStamp.format(DateTime.now())}.$fileExtension';
 
     if (!shareViaSheet) {
-      final savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save MacTrack Account Backup',
-        fileName: fileName,
-        bytes: bytes,
-      );
-      if (savedPath != null && savedPath.isNotEmpty) {
+      if (Platform.isAndroid || Platform.isIOS) {
+        // On mobile, FilePicker.saveFile writes `bytes` natively via SAF /
+        // UIDocumentPicker and may return a content/document URI such as
+        // '/document/2681' that cannot be opened with dart:io File().
+        final savedPath = await FilePicker.platform.saveFile(
+          dialogTitle: 'Save MacTrack Account Backup',
+          fileName: fileName,
+          type: FileType.any,
+          bytes: bytes,
+        );
+        if (savedPath == null || savedPath.isEmpty) {
+          return null;
+        }
+        return BackupExportResult(
+          fileName: fileName,
+          path: savedPath,
+          shared: false,
+        );
+      } else {
+        final savedPath = await FilePicker.platform.saveFile(
+          dialogTitle: 'Save MacTrack Account Backup',
+          fileName: fileName,
+          type: FileType.custom,
+          allowedExtensions: [fileExtension],
+          bytes: bytes,
+        );
+        if (savedPath == null || savedPath.isEmpty) {
+          return null;
+        }
         final outFile = File(savedPath);
         if (!await outFile.exists()) {
           await outFile.writeAsBytes(bytes, flush: true);
         }
-        return savedPath;
+        return BackupExportResult(
+          fileName: outFile.path.split(RegExp(r'[\\/]')).last,
+          path: outFile.path,
+          shared: false,
+        );
       }
     }
 
@@ -251,7 +290,11 @@ class AccountBackupService {
         subject: 'MacTrack Full Account Backup',
       ),
     );
-    return tempFile.path;
+    return BackupExportResult(
+      fileName: fileName,
+      path: tempFile.path,
+      shared: true,
+    );
   }
 
   Future<AccountBackupPayload?> pickAndParseBackupFile() async {

@@ -52,11 +52,65 @@ class BankSummaryRow {
   double get net => inflow - outflow;
 }
 
+class CreditCardReportRow {
+  final String cardId;
+  final String cardName;
+  final String issuerName;
+  final double monthlyLimit;
+  final double periodSpend;
+  final double outstanding;
+  final int dueDay;
+  final bool autoPayEnabled;
+
+  const CreditCardReportRow({
+    required this.cardId,
+    required this.cardName,
+    required this.issuerName,
+    required this.monthlyLimit,
+    required this.periodSpend,
+    required this.outstanding,
+    required this.dueDay,
+    required this.autoPayEnabled,
+  });
+
+  double get utilizationPercent =>
+      monthlyLimit > 0 ? (outstanding / monthlyLimit) * 100.0 : 0.0;
+}
+
+class EmiReportRow {
+  final String emiId;
+  final String title;
+  final String accountLabel;
+  final double monthlyAmount;
+  final double totalAmount;
+  final int paidInstallments;
+  final int tenureMonths;
+  final double remainingAmount;
+  final bool isActive;
+  final bool isCreditCardEmi;
+
+  const EmiReportRow({
+    required this.emiId,
+    required this.title,
+    required this.accountLabel,
+    required this.monthlyAmount,
+    required this.totalAmount,
+    required this.paidInstallments,
+    required this.tenureMonths,
+    required this.remainingAmount,
+    required this.isActive,
+    required this.isCreditCardEmi,
+  });
+}
+
 class ReportSummary {
   final double totalInflow;
   final double totalOutflow;
   final double totalWithdrawals;
   final double totalTransfers;
+  final double totalCreditSpend;
+  final double totalCardRepayments;
+  final double totalEmiSpend;
   final double salaryIncome;
   final double netCashflow;
   final double savingsRatePercent;
@@ -64,6 +118,8 @@ class ReportSummary {
   final int transactionCount;
   final int inflowCount;
   final int outflowCount;
+  final int creditSpendCount;
+  final int emiTxnCount;
   final List<CategoryBreakdownRow> categoryBreakdown;
   final List<MonthlySummaryRow> monthlyBreakdown;
   final List<BankSummaryRow> bankBreakdown;
@@ -74,6 +130,9 @@ class ReportSummary {
     required this.totalOutflow,
     required this.totalWithdrawals,
     required this.totalTransfers,
+    this.totalCreditSpend = 0,
+    this.totalCardRepayments = 0,
+    this.totalEmiSpend = 0,
     required this.salaryIncome,
     required this.netCashflow,
     required this.savingsRatePercent,
@@ -81,6 +140,8 @@ class ReportSummary {
     required this.transactionCount,
     required this.inflowCount,
     required this.outflowCount,
+    this.creditSpendCount = 0,
+    this.emiTxnCount = 0,
     required this.categoryBreakdown,
     required this.monthlyBreakdown,
     required this.bankBreakdown,
@@ -94,9 +155,14 @@ class ReportSummary {
     double inflow = 0;
     double withdrawals = 0;
     double transfers = 0;
+    double creditSpend = 0;
+    double cardRepayments = 0;
+    double emiSpend = 0;
     double salary = 0;
     int inflowCount = 0;
     int outflowCount = 0;
+    int creditSpendCount = 0;
+    int emiTxnCount = 0;
 
     final catTotals = <String, double>{};
     final catCounts = <String, int>{};
@@ -121,6 +187,13 @@ class ReportSummary {
       );
       monthAcc.count++;
 
+      final isEmi = (item.emiPlanId != null && item.emiPlanId!.isNotEmpty) ||
+          (item.source?.startsWith('emi_') ?? false);
+      if (isEmi) {
+        emiSpend += item.amount;
+        emiTxnCount++;
+      }
+
       if (item.isDeposit) {
         inflow += item.amount;
         inflowCount++;
@@ -130,6 +203,13 @@ class ReportSummary {
       } else {
         outflowCount++;
         outflows.add(item);
+        if (item.isCreditExpense) {
+          creditSpend += item.amount;
+          creditSpendCount++;
+        }
+        if (item.isCardBillSettlement) {
+          cardRepayments += item.amount;
+        }
         if (item.transactionType == AppConstants.transactionTypeTransfer) {
           transfers += item.amount;
         } else {
@@ -192,6 +272,9 @@ class ReportSummary {
       totalOutflow: totalOutflow,
       totalWithdrawals: withdrawals,
       totalTransfers: transfers,
+      totalCreditSpend: creditSpend,
+      totalCardRepayments: cardRepayments,
+      totalEmiSpend: emiSpend,
       salaryIncome: salary,
       netCashflow: netCashflow,
       savingsRatePercent: savingsRate,
@@ -199,6 +282,8 @@ class ReportSummary {
       transactionCount: items.length,
       inflowCount: inflowCount,
       outflowCount: outflowCount,
+      creditSpendCount: creditSpendCount,
+      emiTxnCount: emiTxnCount,
       categoryBreakdown: categories,
       monthlyBreakdown: months,
       bankBreakdown: banks,

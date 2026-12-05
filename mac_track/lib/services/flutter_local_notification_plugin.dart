@@ -13,6 +13,7 @@ final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
 
 const String _reminderChannelId = 'mactrack_reminders_v2';
 const String _reminderChannelName = 'MacTrack Reminders';
+bool _notificationsInitialized = false;
 
 tz.Location _resolveLocalLocation() {
   final offsetMs = DateTime.now().timeZoneOffset.inMilliseconds;
@@ -30,6 +31,7 @@ tz.Location _resolveLocalLocation() {
 
 /// Call this ONCE in main()
 Future<void> initializeNotifications() async {
+  if (_notificationsInitialized) return;
   tz.initializeTimeZones();
   tz.setLocalLocation(_resolveLocalLocation());
 
@@ -54,6 +56,7 @@ Future<void> initializeNotifications() async {
       ),
     );
   }
+  _notificationsInitialized = true;
 }
 
 Future<bool> ensureNotificationPermissions() async {
@@ -130,15 +133,22 @@ class Reminders {
     }
   }
 
-  static Future<bool> scheduleReminderItem(ReminderItem item) async {
+  static Future<bool> scheduleReminderItem(
+    ReminderItem item, {
+    bool requestPermissions = true,
+  }) async {
+    await initializeNotifications();
     await cancelReminder(item.id);
     if (!item.isActive) return true;
 
     final now = DateTime.now();
     if (item.isExpiredAt(now)) return false;
 
-    await ensureNotificationPermissions();
+    if (requestPermissions) {
+      await ensureNotificationPermissions();
+    }
     final baseId = _baseId(item.id);
+    final tzNow = tz.TZDateTime.now(tz.local);
 
     if (item.frequency == AppConstants.reminderCustom) {
       final step = item.customIntervalDays < 1 ? 1 : item.customIntervalDays;
@@ -161,14 +171,16 @@ class Reminders {
         final body =
             'Reminder: "${item.title}" (every $step day${step == 1 ? '' : 's'}).';
         final tzTime = tz.TZDateTime.from(cursor, tz.local);
-        await _zonedScheduleWithFallback(
-          id: baseId + slot,
-          title: item.title,
-          body: body,
-          scheduledTime: tzTime,
-          details: _notificationDetails(item.title, body),
-        );
-        slot++;
+        if (tzTime.isAfter(tzNow)) {
+          await _zonedScheduleWithFallback(
+            id: baseId + slot,
+            title: item.title,
+            body: body,
+            scheduledTime: tzTime,
+            details: _notificationDetails(item.title, body),
+          );
+          slot++;
+        }
         cursor = cursor.add(Duration(days: step));
       }
       return slot > 0;
@@ -176,7 +188,10 @@ class Reminders {
 
     final nextFire = item.nextFireTime(now);
     if (nextFire == null) return false;
-    final tzTime = tz.TZDateTime.from(nextFire, tz.local);
+    var tzTime = tz.TZDateTime.from(nextFire, tz.local);
+    if (!tzTime.isAfter(tzNow)) {
+      tzTime = tzNow.add(const Duration(seconds: 5));
+    }
 
     if (item.frequency == AppConstants.reminderOnce) {
       final body = 'Reminder: "${item.title}" is due now.';
@@ -259,5 +274,10 @@ class Reminders {
     for (int i = 0; i < _maxCustomSlots; i++) {
       await flutterLocalNotificationsPlugin.cancel(baseId + i);
     }
+  }
+
+  static Future<void> cancelAllReminders() async {
+    await initializeNotifications();
+    await flutterLocalNotificationsPlugin.cancelAll();
   }
 }

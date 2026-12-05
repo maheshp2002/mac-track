@@ -19,6 +19,7 @@ class CommonDialog extends StatelessWidget {
 
   final bool showCloseButton;
   final bool barrierDismissible;
+  final bool isDestructive;
 
   const CommonDialog({
     super.key,
@@ -33,6 +34,7 @@ class CommonDialog extends StatelessWidget {
     this.cancelText = 'Cancel',
     this.showCloseButton = true,
     this.barrierDismissible = true,
+    this.isDestructive = false,
   });
 
   @override
@@ -109,7 +111,9 @@ class CommonDialog extends StatelessWidget {
                       child: Text(
                         primaryActionText!,
                         style: theme.textTheme.bodyLarge?.copyWith(
-                          color: AppColors.primaryGreen,
+                          color: isDestructive
+                              ? AppColors.danger
+                              : AppColors.primaryGreen,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -129,7 +133,9 @@ class CommonDialog extends StatelessWidget {
                 child: Text(
                   primaryActionText!,
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: AppColors.primaryGreen,
+                    color: isDestructive
+                        ? AppColors.danger
+                        : AppColors.primaryGreen,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

@@ -24,6 +24,9 @@ class ReportExportService {
     required String bankLabel,
     required String userEmail,
     required String Function(String bankId) bankNameResolver,
+    List<CreditCardReportRow> creditCardRows = const [],
+    List<EmiReportRow> emiRows = const [],
+    String? cardFilterLabel,
   }) async {
     final pdf = pw.Document(
       title: 'MacTrack Financial Report - $periodLabel',
@@ -68,7 +71,9 @@ class ReportExportService {
                   ),
                   pw.SizedBox(height: 2),
                   pw.Text(
-                    'Account: $bankLabel   |   Period: $periodLabel',
+                    cardFilterLabel != null && cardFilterLabel.isNotEmpty
+                        ? 'Account: $bankLabel   |   Card: $cardFilterLabel   |   Period: $periodLabel'
+                        : 'Account: $bankLabel   |   Period: $periodLabel',
                     style: const pw.TextStyle(fontSize: 9.5, color: mutedInk),
                   ),
                 ],
@@ -148,7 +153,166 @@ class ReportExportService {
               ),
             ],
           ),
+          if (creditCardRows.isNotEmpty ||
+              emiRows.isNotEmpty ||
+              summary.totalCreditSpend > 0 ||
+              summary.totalEmiSpend > 0) ...[
+            pw.SizedBox(height: 8),
+            pw.Row(
+              children: [
+                _kpiBox(
+                  'Credit Card Spend',
+                  _inrPdf.format(summary.totalCreditSpend),
+                  '${summary.creditSpendCount} card txns',
+                  const PdfColor.fromInt(0xFF7C3AED),
+                  borderClr,
+                ),
+                pw.SizedBox(width: 8),
+                _kpiBox(
+                  'Card Outstanding',
+                  _inrPdf.format(
+                    creditCardRows.fold<double>(0, (s, c) => s + c.outstanding),
+                  ),
+                  '${creditCardRows.length} card${creditCardRows.length == 1 ? '' : 's'}',
+                  const PdfColor.fromInt(0xFF7C3AED),
+                  borderClr,
+                ),
+                pw.SizedBox(width: 8),
+                _kpiBox(
+                  'Monthly EMI Burden',
+                  _inrPdf.format(
+                    emiRows
+                        .where((e) => e.isActive)
+                        .fold<double>(0, (s, e) => s + e.monthlyAmount),
+                  ),
+                  '${emiRows.where((e) => e.isActive).length} active EMIs',
+                  darkInk,
+                  borderClr,
+                ),
+                pw.SizedBox(width: 8),
+                _kpiBox(
+                  'Remaining EMI Total',
+                  _inrPdf.format(
+                    emiRows.fold<double>(0, (s, e) => s + e.remainingAmount),
+                  ),
+                  'Period EMI: ${_inrPdf.format(summary.totalEmiSpend)}',
+                  darkInk,
+                  borderClr,
+                ),
+              ],
+            ),
+          ],
           pw.SizedBox(height: 18),
+
+          // Credit Cards Summary
+          if (creditCardRows.isNotEmpty) ...[
+            pw.Text(
+              'Credit Cards Summary (${creditCardRows.length})',
+              style: pw.TextStyle(
+                fontSize: 12,
+                fontWeight: pw.FontWeight.bold,
+                color: darkInk,
+              ),
+            ),
+            pw.SizedBox(height: 6),
+            pw.TableHelper.fromTextArray(
+              border: pw.TableBorder.all(color: borderClr, width: 0.6),
+              headerDecoration:
+                  const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF3F4F6)),
+              headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 8.5,
+                color: darkInk,
+              ),
+              cellStyle: const pw.TextStyle(fontSize: 8.5, color: darkInk),
+              cellPadding:
+                  const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              cellAlignments: {
+                0: pw.Alignment.centerLeft,
+                1: pw.Alignment.centerLeft,
+                2: pw.Alignment.centerRight,
+                3: pw.Alignment.centerRight,
+                4: pw.Alignment.centerRight,
+                5: pw.Alignment.center,
+              },
+              headers: const [
+                'Card',
+                'Issuer',
+                'Limit',
+                'Period Spend',
+                'Outstanding',
+                'Due / Auto-Pay',
+              ],
+              data: creditCardRows
+                  .map((c) => [
+                        c.cardName,
+                        c.issuerName,
+                        c.monthlyLimit > 0
+                            ? _inrPdf.format(c.monthlyLimit)
+                            : '-',
+                        _inrPdf.format(c.periodSpend),
+                        _inrPdf.format(c.outstanding),
+                        'Day ${c.dueDay} (${c.autoPayEnabled ? 'Auto' : 'Manual'})',
+                      ])
+                  .toList(),
+            ),
+            pw.SizedBox(height: 18),
+          ],
+
+          // EMI Plans Summary
+          if (emiRows.isNotEmpty) ...[
+            pw.Text(
+              'EMI Plans Summary (${emiRows.length})',
+              style: pw.TextStyle(
+                fontSize: 12,
+                fontWeight: pw.FontWeight.bold,
+                color: darkInk,
+              ),
+            ),
+            pw.SizedBox(height: 6),
+            pw.TableHelper.fromTextArray(
+              border: pw.TableBorder.all(color: borderClr, width: 0.6),
+              headerDecoration:
+                  const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF3F4F6)),
+              headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 8.5,
+                color: darkInk,
+              ),
+              cellStyle: const pw.TextStyle(fontSize: 8.5, color: darkInk),
+              cellPadding:
+                  const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              cellAlignments: {
+                0: pw.Alignment.centerLeft,
+                1: pw.Alignment.centerLeft,
+                2: pw.Alignment.center,
+                3: pw.Alignment.centerRight,
+                4: pw.Alignment.centerRight,
+                5: pw.Alignment.center,
+              },
+              headers: const [
+                'EMI Plan',
+                'Account / Card',
+                'Progress',
+                'Monthly EMI',
+                'Remaining',
+                'Status',
+              ],
+              data: emiRows
+                  .map((e) => [
+                        e.title,
+                        e.accountLabel,
+                        '${e.paidInstallments}/${e.tenureMonths}',
+                        _inrPdf.format(e.monthlyAmount),
+                        _inrPdf.format(e.remainingAmount),
+                        e.paidInstallments >= e.tenureMonths
+                            ? 'Completed'
+                            : (e.isActive ? 'Active' : 'Paused'),
+                      ])
+                  .toList(),
+            ),
+            pw.SizedBox(height: 18),
+          ],
 
           // Category Breakdown
           if (summary.categoryBreakdown.isNotEmpty) ...[
@@ -271,11 +435,15 @@ class ReportExportService {
             ],
             data: transactions.map((tx) {
               final sign = tx.isDeposit ? '+' : '-';
+              final bankOrCard = (tx.creditCardName != null &&
+                      tx.creditCardName!.isNotEmpty)
+                  ? '${bankNameResolver(tx.bankId)} (${tx.creditCardName})'
+                  : bankNameResolver(tx.bankId);
               return [
                 _dateFmt.format(tx.timestamp),
                 tx.title.isNotEmpty ? tx.title : '-',
                 tx.categoryName,
-                bankNameResolver(tx.bankId),
+                bankOrCard,
                 tx.transactionType,
                 '$sign${_inrPdf.format(tx.amount)}',
               ];
@@ -342,6 +510,9 @@ class ReportExportService {
     required String bankLabel,
     required String userEmail,
     required String Function(String bankId) bankNameResolver,
+    List<CreditCardReportRow> creditCardRows = const [],
+    List<EmiReportRow> emiRows = const [],
+    String? cardFilterLabel,
   }) {
     final excel = Excel.createExcel();
 
@@ -352,6 +523,10 @@ class ReportExportService {
     summarySheet.appendRow([TextCellValue('MacTrack Financial Report')]);
     summarySheet.appendRow([TextCellValue('Period'), TextCellValue(periodLabel)]);
     summarySheet.appendRow([TextCellValue('Account'), TextCellValue(bankLabel)]);
+    if (cardFilterLabel != null && cardFilterLabel.isNotEmpty) {
+      summarySheet.appendRow(
+          [TextCellValue('Credit Card Filter'), TextCellValue(cardFilterLabel)]);
+    }
     if (userEmail.isNotEmpty) {
       summarySheet.appendRow([TextCellValue('User'), TextCellValue(userEmail)]);
     }
@@ -372,6 +547,30 @@ class ReportExportService {
     summarySheet.appendRow([
       TextCellValue('Total Outflow (Withdrawals + Transfers)'),
       DoubleCellValue(summary.totalOutflow),
+    ]);
+    summarySheet.appendRow([
+      TextCellValue('Credit Card Spend (Period)'),
+      DoubleCellValue(summary.totalCreditSpend),
+    ]);
+    summarySheet.appendRow([
+      TextCellValue('Credit Card Repayments (Period)'),
+      DoubleCellValue(summary.totalCardRepayments),
+    ]);
+    summarySheet.appendRow([
+      TextCellValue('EMI Installment Spend (Period)'),
+      DoubleCellValue(summary.totalEmiSpend),
+    ]);
+    summarySheet.appendRow([
+      TextCellValue('Total Credit Card Outstanding'),
+      DoubleCellValue(
+        creditCardRows.fold<double>(0, (s, c) => s + c.outstanding),
+      ),
+    ]);
+    summarySheet.appendRow([
+      TextCellValue('Total Remaining EMI Balance'),
+      DoubleCellValue(
+        emiRows.fold<double>(0, (s, e) => s + e.remainingAmount),
+      ),
     ]);
     summarySheet.appendRow([
       TextCellValue('Net Cashflow'),
@@ -414,10 +613,12 @@ class ReportExportService {
       TextCellValue('Description'),
       TextCellValue('Category'),
       TextCellValue('Bank'),
+      TextCellValue('Credit Card'),
       TextCellValue('Type'),
       TextCellValue('Amount (INR)'),
       TextCellValue('Contact'),
       TextCellValue('Reference'),
+      TextCellValue('Note'),
       TextCellValue('Source'),
     ]);
 
@@ -428,10 +629,12 @@ class ReportExportService {
         TextCellValue(tx.title),
         TextCellValue(tx.categoryName),
         TextCellValue(bankNameResolver(tx.bankId)),
+        TextCellValue(tx.creditCardName ?? ''),
         TextCellValue(tx.transactionType),
         DoubleCellValue(tx.amount),
         TextCellValue(tx.counterpartyName ?? ''),
         TextCellValue(tx.reference ?? ''),
+        TextCellValue(tx.note ?? ''),
         TextCellValue(tx.source ?? 'manual'),
       ]);
     }
@@ -453,6 +656,62 @@ class ReportExportService {
         DoubleCellValue(m.outflow),
         DoubleCellValue(m.net),
       ]);
+    }
+
+    // Sheet 4: Credit Cards
+    if (creditCardRows.isNotEmpty) {
+      final cardSheet = excel['Credit Cards'];
+      cardSheet.appendRow([
+        TextCellValue('Card Name'),
+        TextCellValue('Issuer'),
+        TextCellValue('Monthly Limit (INR)'),
+        TextCellValue('Period Spend (INR)'),
+        TextCellValue('Outstanding Due (INR)'),
+        TextCellValue('Due Day'),
+        TextCellValue('Auto-Pay'),
+      ]);
+      for (final c in creditCardRows) {
+        cardSheet.appendRow([
+          TextCellValue(c.cardName),
+          TextCellValue(c.issuerName),
+          DoubleCellValue(c.monthlyLimit),
+          DoubleCellValue(c.periodSpend),
+          DoubleCellValue(c.outstanding),
+          IntCellValue(c.dueDay),
+          TextCellValue(c.autoPayEnabled ? 'Enabled' : 'Manual'),
+        ]);
+      }
+    }
+
+    // Sheet 5: EMI Plans
+    if (emiRows.isNotEmpty) {
+      final emiSheet = excel['EMI Plans'];
+      emiSheet.appendRow([
+        TextCellValue('EMI Title'),
+        TextCellValue('Account / Card'),
+        TextCellValue('Monthly EMI (INR)'),
+        TextCellValue('Total Amount (INR)'),
+        TextCellValue('Paid Installments'),
+        TextCellValue('Tenure (Months)'),
+        TextCellValue('Remaining Amount (INR)'),
+        TextCellValue('Status'),
+      ]);
+      for (final e in emiRows) {
+        emiSheet.appendRow([
+          TextCellValue(e.title),
+          TextCellValue(e.accountLabel),
+          DoubleCellValue(e.monthlyAmount),
+          DoubleCellValue(e.totalAmount),
+          IntCellValue(e.paidInstallments),
+          IntCellValue(e.tenureMonths),
+          DoubleCellValue(e.remainingAmount),
+          TextCellValue(
+            e.paidInstallments >= e.tenureMonths
+                ? 'Completed'
+                : (e.isActive ? 'Active' : 'Paused'),
+          ),
+        ]);
+      }
     }
 
     // Remove unused default Sheet1 if present

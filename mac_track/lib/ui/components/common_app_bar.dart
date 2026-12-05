@@ -1,13 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:mac_track/services/app_data_provider.dart';
-import 'package:mac_track/ui/components/theme_manager.dart';
-import 'package:mac_track/ui/dialogues/backup_restore_dialog.dart';
 import 'package:mac_track/ui/dialogues/reminders_list_dialog.dart';
-import 'package:mac_track/ui/sign.dart';
+import 'package:mac_track/ui/settings_page.dart';
 import 'package:mac_track/ui/theme.dart';
-import 'package:mac_track/ui/widgets/common_dialog.dart';
 import 'package:provider/provider.dart';
 
 class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -44,38 +39,6 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.extraActions,
   });
 
-  void _signOutAlert(BuildContext context, ThemeData theme) {
-    showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return CommonDialog(
-          title: "Confirm Sign Out",
-          body: Text(
-            "Are you sure you want to sign out?",
-            style: theme.textTheme.bodyLarge,
-          ),
-          primaryActionText: "Sign Out",
-          onPrimaryAction: () => _signOut(context),
-          showCloseButton: true,
-          cancelText: "Cancel",
-        );
-      },
-    );
-  }
-
-  Future<void> _signOut(BuildContext context) async {
-    await FirebaseAuth.instance.signOut();
-    await GoogleSignIn().signOut();
-    if (context.mounted) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const SignInPage()),
-        (_) => false,
-      );
-    }
-  }
-
   static String formatBadgeCount(int count) {
     if (count >= 10000000) return '${count ~/ 10000000}Cr';
     if (count >= 100000) return '${count ~/ 100000}L';
@@ -87,7 +50,6 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final themeManager = Provider.of<ThemeManager>(context);
     final activeReminders =
         Provider.of<AppDataProvider?>(context)?.activeRemindersCount ?? 0;
 
@@ -198,17 +160,12 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                     case "clear_filters":
                       onClearAllFilters?.call();
                       break;
-                    case "theme":
-                      themeManager.toggleTheme();
-                      break;
-                    case "backup":
-                      showDialog(
-                        context: context,
-                        builder: (_) => const BackupRestoreDialog(),
+                    case "settings":
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsPage(),
+                        ),
                       );
-                      break;
-                    case "logout":
-                      _signOutAlert(context, theme);
                       break;
                   }
                 },
@@ -229,23 +186,9 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                         "enabled": hasActiveFilters,
                       },
                     {
-                      "value": "theme",
-                      "label": themeManager.themeMode == ThemeMode.dark
-                          ? "Light Mode"
-                          : "Dark Mode",
-                      "icon": themeManager.themeMode == ThemeMode.dark
-                          ? Icons.light_mode_rounded
-                          : Icons.dark_mode_rounded,
-                    },
-                    {
-                      "value": "backup",
-                      "label": "Backup & Restore",
-                      "icon": Icons.cloud_sync_outlined,
-                    },
-                    {
-                      "value": "logout",
-                      "label": "Sign Out",
-                      "icon": Icons.logout_rounded,
+                      "value": "settings",
+                      "label": "Settings",
+                      "icon": Icons.settings_outlined,
                     },
                   ];
 

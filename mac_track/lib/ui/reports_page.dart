@@ -44,6 +44,9 @@ class _ReportsPageState extends State<ReportsPage> {
   DateTimeRange? _customRange;
   String _selectedBankId = AppConstants.allItem;
   String _selectedType = AppConstants.allItem;
+  String _selectedCardFilter = AppConstants.allItem;
+
+  static const String _cashOnlyFilter = '__cash_only__';
 
   bool _isExportingPdf = false;
   bool _isExportingExcel = false;
@@ -124,10 +127,14 @@ class _ReportsPageState extends State<ReportsPage> {
     ReportSummary summary,
     String periodLabel,
     String bankLabel,
+    List<CreditCardReportRow> creditCardRows,
+    List<EmiReportRow> emiRows,
+    String? cardFilterLabel,
   ) async {
-    if (_isExportingPdf || transactions.isEmpty) {
-      if (transactions.isEmpty) {
-        showToast('No transactions in the selected report range.', isSuccess: false);
+    if (_isExportingPdf ||
+        (transactions.isEmpty && creditCardRows.isEmpty && emiRows.isEmpty)) {
+      if (transactions.isEmpty && creditCardRows.isEmpty && emiRows.isEmpty) {
+        showToast('No report data in the selected range.', isSuccess: false);
       }
       return;
     }
@@ -141,6 +148,9 @@ class _ReportsPageState extends State<ReportsPage> {
         bankLabel: bankLabel,
         userEmail: appData.userEmail,
         bankNameResolver: appData.bankDisplayName,
+        creditCardRows: creditCardRows,
+        emiRows: emiRows,
+        cardFilterLabel: cardFilterLabel,
       );
 
       final path = await _exportService.saveOrShareReport(
@@ -164,10 +174,14 @@ class _ReportsPageState extends State<ReportsPage> {
     ReportSummary summary,
     String periodLabel,
     String bankLabel,
+    List<CreditCardReportRow> creditCardRows,
+    List<EmiReportRow> emiRows,
+    String? cardFilterLabel,
   ) async {
-    if (_isExportingExcel || transactions.isEmpty) {
-      if (transactions.isEmpty) {
-        showToast('No transactions in the selected report range.', isSuccess: false);
+    if (_isExportingExcel ||
+        (transactions.isEmpty && creditCardRows.isEmpty && emiRows.isEmpty)) {
+      if (transactions.isEmpty && creditCardRows.isEmpty && emiRows.isEmpty) {
+        showToast('No report data in the selected range.', isSuccess: false);
       }
       return;
     }
@@ -181,6 +195,9 @@ class _ReportsPageState extends State<ReportsPage> {
         bankLabel: bankLabel,
         userEmail: appData.userEmail,
         bankNameResolver: appData.bankDisplayName,
+        creditCardRows: creditCardRows,
+        emiRows: emiRows,
+        cardFilterLabel: cardFilterLabel,
       );
 
       final path = await _exportService.saveOrShareReport(
@@ -214,11 +231,26 @@ class _ReportsPageState extends State<ReportsPage> {
       _selectedBankId = AppConstants.allItem;
     }
 
+    final validCardIds = {
+      AppConstants.allItem,
+      _cashOnlyFilter,
+      ...appData.creditCards.map((c) => c.id),
+    };
+    if (!validCardIds.contains(_selectedCardFilter)) {
+      _selectedCardFilter = AppConstants.allItem;
+    }
+
     final range = _resolveRange();
     final periodLabel = _periodDisplayLabel(range);
     final bankLabel = _selectedBankId == AppConstants.allItem
         ? 'All Banks'
         : appData.bankDisplayName(_selectedBankId);
+    final String? cardFilterLabel = _selectedCardFilter == AppConstants.allItem
+        ? null
+        : (_selectedCardFilter == _cashOnlyFilter
+            ? 'Bank / Cash Only'
+            : (appData.creditCardById(_selectedCardFilter)?.cardName ??
+                'Credit Card'));
 
     final filtered = appData.expenses.where((tx) {
       if (_selectedBankId != AppConstants.allItem &&
@@ -228,6 +260,11 @@ class _ReportsPageState extends State<ReportsPage> {
       if (_selectedType != AppConstants.allItem &&
           tx.transactionType != _selectedType) {
         return false;
+      }
+      if (_selectedCardFilter == _cashOnlyFilter) {
+        if (tx.isCreditExpense || tx.isCardBillSettlement) return false;
+      } else if (_selectedCardFilter != AppConstants.allItem) {
+        if (tx.creditCardId != _selectedCardFilter) return false;
       }
       if (range != null) {
         if (tx.timestamp.isBefore(range.start) ||
@@ -242,6 +279,70 @@ class _ReportsPageState extends State<ReportsPage> {
       filtered,
       bankNameResolver: appData.bankDisplayName,
     );
+
+    final creditCardRows = _selectedCardFilter == _cashOnlyFilter
+        ? const <CreditCardReportRow>[]
+        : appData.creditCards.where((card) {
+            if (_selectedCardFilter != AppConstants.allItem &&
+                card.id != _selectedCardFilter) {
+              return false;
+            }
+            if (_selectedBankId != AppConstants.allItem &&
+                card.defaultSettlementBankId != _selectedBankId &&
+                card.bankId != _selectedBankId) {
+              return filtered.any((tx) => tx.creditCardId == card.id);
+            }
+            return true;
+          }).map((card) {
+            final ledger = appData.cardLedger(card);
+            final periodSpend = filtered
+                .where((tx) => tx.creditCardId == card.id && tx.isCreditExpense)
+                .fold<double>(0.0, (s, tx) => s + tx.amount);
+            return CreditCardReportRow(
+              cardId: card.id,
+              cardName: card.cardName,
+              issuerName: card.issuerName,
+              monthlyLimit: card.monthlyLimit,
+              periodSpend: periodSpend,
+              outstanding: ledger.outstanding,
+              dueDay: card.dueDay,
+              autoPayEnabled: card.autoPayEnabled,
+            );
+          }).toList();
+
+    final emiRows = appData.emiPlans.where((emi) {
+      if (_selectedBankId != AppConstants.allItem &&
+          emi.bankId != _selectedBankId) {
+        return false;
+      }
+      if (_selectedCardFilter == _cashOnlyFilter && emi.isCreditCardEmi) {
+        return false;
+      }
+      if (_selectedCardFilter != AppConstants.allItem &&
+          _selectedCardFilter != _cashOnlyFilter &&
+          emi.creditCardId != _selectedCardFilter) {
+        return false;
+      }
+      return true;
+    }).map((emi) {
+      final accountLabel = emi.isCreditCardEmi
+          ? (emi.creditCardName?.isNotEmpty == true
+              ? emi.creditCardName!
+              : 'Credit Card')
+          : appData.bankDisplayName(emi.bankId);
+      return EmiReportRow(
+        emiId: emi.id,
+        title: emi.title,
+        accountLabel: accountLabel,
+        monthlyAmount: emi.monthlyAmount,
+        totalAmount: emi.totalAmount,
+        paidInstallments: emi.paidInstallments,
+        tenureMonths: emi.tenureMonths,
+        remainingAmount: emi.remainingAmount,
+        isActive: emi.isActive,
+        isCreditCardEmi: emi.isCreditCardEmi,
+      );
+    }).toList();
 
     final inr = NumberFormat.currency(
       locale: AppConstants.englishIndiaLocale,
@@ -329,12 +430,46 @@ class _ReportsPageState extends State<ReportsPage> {
                         value: AppConstants.transactionTypeTransfer,
                         label: 'Transfer',
                       ),
+                      AppDropdownItem(
+                        value: AppConstants.transactionTypeCreditExpense,
+                        label: 'Credit Expense',
+                      ),
                     ],
                     onChanged: (v) => setState(() => _selectedType = v),
                   ),
                 ),
               ],
             ),
+            if (appData.creditCards.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              AppDropdownField<String>(
+                label: 'Credit Card',
+                compact: true,
+                value: _selectedCardFilter,
+                items: [
+                  const AppDropdownItem(
+                    value: AppConstants.allItem,
+                    label: 'All Cards & Accounts',
+                  ),
+                  const AppDropdownItem(
+                    value: _cashOnlyFilter,
+                    label: 'Bank / Cash Only',
+                  ),
+                  ...appData.creditCards.map(
+                    (c) => AppDropdownItem(
+                      value: c.id,
+                      label: '${c.cardName} (${c.issuerName})',
+                      leading: const Icon(
+                        Icons.credit_card_rounded,
+                        size: 18,
+                        color: AppColors.purple,
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: (v) => setState(() => _selectedCardFilter = v),
+              ),
+            ],
             const SizedBox(height: 14),
 
             // Export Buttons
@@ -350,6 +485,9 @@ class _ReportsPageState extends State<ReportsPage> {
                               summary,
                               periodLabel,
                               bankLabel,
+                              creditCardRows,
+                              emiRows,
+                              cardFilterLabel,
                             ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF1E293B),
@@ -386,6 +524,9 @@ class _ReportsPageState extends State<ReportsPage> {
                               summary,
                               periodLabel,
                               bankLabel,
+                              creditCardRows,
+                              emiRows,
+                              cardFilterLabel,
                             ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.secondaryGreen,
@@ -510,11 +651,57 @@ class _ReportsPageState extends State<ReportsPage> {
                       ),
                     ],
                   ),
+                  if (creditCardRows.isNotEmpty ||
+                      emiRows.isNotEmpty ||
+                      summary.totalCreditSpend > 0 ||
+                      summary.totalEmiSpend > 0) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _ReportStatTile(
+                            label: 'Credit Card Spend',
+                            value: inr.format(summary.totalCreditSpend),
+                            valueColor: AppColors.purple,
+                          ),
+                        ),
+                        Expanded(
+                          child: _ReportStatTile(
+                            label: 'EMI Installments',
+                            value: inr.format(summary.totalEmiSpend),
+                            valueColor: AppColors.amber,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
             ),
             const SizedBox(height: 14),
+
+            // Credit Cards Overview
+            if (creditCardRows.isNotEmpty) ...[
+              _buildCreditCardsReportCard(
+                theme,
+                custom,
+                creditCardRows,
+                inr,
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            // EMI Plans Overview
+            if (emiRows.isNotEmpty) ...[
+              _buildEmiReportCard(
+                theme,
+                custom,
+                emiRows,
+                inr,
+              ),
+              const SizedBox(height: 14),
+            ],
 
             // Category Breakdown Table Card
             if (summary.categoryBreakdown.isNotEmpty) ...[
@@ -753,7 +940,7 @@ class _ReportsPageState extends State<ReportsPage> {
                                               fontWeight: FontWeight.w600),
                                     ),
                                     Text(
-                                      '${DateFormat('dd MMM yy').format(tx.timestamp)} • ${tx.categoryName} • ${appData.bankDisplayName(tx.bankId)}',
+                                      '${DateFormat('dd MMM yy').format(tx.timestamp)} • ${tx.categoryName} • ${appData.bankDisplayName(tx.bankId)}${(tx.creditCardName != null && tx.creditCardName!.isNotEmpty) ? ' • ${tx.creditCardName}' : ''}${(tx.emiPlanId != null && tx.emiPlanId!.isNotEmpty) ? ' • EMI' : ''}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.bodySmall,
@@ -768,7 +955,9 @@ class _ReportsPageState extends State<ReportsPage> {
                                   fontWeight: FontWeight.w700,
                                   color: tx.isDeposit
                                       ? AppColors.secondaryGreen
-                                      : AppColors.danger,
+                                      : (tx.isCreditExpense
+                                          ? AppColors.purple
+                                          : AppColors.danger),
                                 ),
                               ),
                             ],
@@ -779,6 +968,294 @@ class _ReportsPageState extends State<ReportsPage> {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+  Widget _buildCreditCardsReportCard(
+    ThemeData theme,
+    AppThemeExtension? custom,
+    List<CreditCardReportRow> rows,
+    NumberFormat inr,
+  ) {
+    final totalOutstanding =
+        rows.fold<double>(0.0, (s, c) => s + c.outstanding);
+    final totalPeriodSpend =
+        rows.fold<double>(0.0, (s, c) => s + c.periodSpend);
+
+    return AnimatedEntrance(
+      delay: const Duration(milliseconds: 180),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: custom?.cardBackgroundColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: custom?.cardBorderColor ?? Colors.grey,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Credit Cards Summary', style: theme.textTheme.titleLarge),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.purple.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Due: ${inr.format(totalOutstanding)}',
+                    style: const TextStyle(
+                      color: AppColors.purple,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Period Card Spend: ${inr.format(totalPeriodSpend)}',
+              style: theme.textTheme.bodySmall,
+            ),
+            const Divider(height: 20),
+            ...rows.map((c) {
+              final utilFrac = c.monthlyLimit > 0
+                  ? (c.outstanding / c.monthlyLimit).clamp(0.0, 1.0)
+                  : 0.0;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: AppColors.purple.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Icon(
+                            Icons.credit_card_rounded,
+                            color: AppColors.purple,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${c.cardName} (${c.issuerName})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyLarge
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              Text(
+                                'Due Day ${c.dueDay} • ${c.autoPayEnabled ? 'Auto-Pay' : 'Manual'} • Period: ${inr.format(c.periodSpend)}',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              inr.format(c.outstanding),
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: c.outstanding > 0
+                                    ? AppColors.purple
+                                    : AppColors.secondaryGreen,
+                              ),
+                            ),
+                            if (c.monthlyLimit > 0)
+                              Text(
+                                'of ${inr.format(c.monthlyLimit)}',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (c.monthlyLimit > 0) ...[
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: LinearProgressIndicator(
+                          value: utilFrac,
+                          minHeight: 5,
+                          backgroundColor:
+                              AppColors.purple.withValues(alpha: 0.12),
+                          valueColor: const AlwaysStoppedAnimation(
+                            AppColors.purple,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmiReportCard(
+    ThemeData theme,
+    AppThemeExtension? custom,
+    List<EmiReportRow> rows,
+    NumberFormat inr,
+  ) {
+    final activeMonthly = rows
+        .where((e) => e.isActive && e.paidInstallments < e.tenureMonths)
+        .fold<double>(0.0, (s, e) => s + e.monthlyAmount);
+    final totalRemaining =
+        rows.fold<double>(0.0, (s, e) => s + e.remainingAmount);
+
+    return AnimatedEntrance(
+      delay: const Duration(milliseconds: 210),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: custom?.cardBackgroundColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: custom?.cardBorderColor ?? Colors.grey,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('EMI Plans Summary', style: theme.textTheme.titleLarge),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.amber.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${inr.format(activeMonthly)}/mo',
+                    style: const TextStyle(
+                      color: AppColors.amber,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Remaining EMI Liability: ${inr.format(totalRemaining)}',
+              style: theme.textTheme.bodySmall,
+            ),
+            const Divider(height: 20),
+            ...rows.map((e) {
+              final progress = e.tenureMonths > 0
+                  ? (e.paidInstallments / e.tenureMonths).clamp(0.0, 1.0)
+                  : 0.0;
+              final completed = e.paidInstallments >= e.tenureMonths;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: (completed
+                                    ? AppColors.secondaryGreen
+                                    : AppColors.amber)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(
+                            e.isCreditCardEmi
+                                ? Icons.credit_score_rounded
+                                : Icons.event_repeat_rounded,
+                            color: completed
+                                ? AppColors.secondaryGreen
+                                : AppColors.amber,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                e.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyLarge
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              Text(
+                                '${e.accountLabel} • ${e.paidInstallments}/${e.tenureMonths} paid • ${completed ? 'Completed' : (e.isActive ? 'Active' : 'Paused')}',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${inr.format(e.monthlyAmount)}/mo',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'Left: ${inr.format(e.remainingAmount)}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 5,
+                        backgroundColor:
+                            AppColors.amber.withValues(alpha: 0.14),
+                        valueColor: AlwaysStoppedAnimation(
+                          completed
+                              ? AppColors.secondaryGreen
+                              : AppColors.amber,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
         ),
       ),

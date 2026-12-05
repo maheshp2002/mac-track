@@ -552,4 +552,65 @@ class FirebaseService {
       await batch.commit();
     }
   }
+
+  Future<void> addSelfTransferAtomic({
+    required String userEmail,
+    required Map<String, dynamic> sourceExpenseData,
+    required Map<String, dynamic> targetExpenseData,
+  }) async {
+    final colRef = _firestore
+        .collection(FirebaseConstants.usersCollection)
+        .doc(userEmail)
+        .collection(FirebaseConstants.expenseCollection);
+
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final sourceId = '${stamp}_self_out';
+    final targetId = '${stamp + 1}_self_in';
+
+    final batch = _firestore.batch();
+    batch.set(colRef.doc(sourceId), {
+      ...sourceExpenseData,
+      FirebaseConstants.documentIdField: sourceId,
+      FirebaseConstants.linkedTransferIdField: targetId,
+    });
+    batch.set(colRef.doc(targetId), {
+      ...targetExpenseData,
+      FirebaseConstants.documentIdField: targetId,
+      FirebaseConstants.linkedTransferIdField: sourceId,
+    });
+    await batch.commit();
+  }
+
+  /// Permanently deletes all subcollection documents and the root user document.
+  Future<void> deleteAllUserAccountData({
+    required String userEmail,
+    required List<String> collectionNames,
+  }) async {
+    const int chunkSize = 400;
+    final userDoc =
+        _firestore.collection(FirebaseConstants.usersCollection).doc(userEmail);
+
+    final snaps = await Future.wait(
+      collectionNames.map((name) => userDoc.collection(name).get()),
+    );
+    final deleteRefs = <DocumentReference<Map<String, dynamic>>>[];
+    for (final snap in snaps) {
+      for (final doc in snap.docs) {
+        deleteRefs.add(doc.reference);
+      }
+    }
+    for (int i = 0; i < deleteRefs.length; i += chunkSize) {
+      final chunk = deleteRefs.sublist(
+        i,
+        i + chunkSize > deleteRefs.length ? deleteRefs.length : i + chunkSize,
+      );
+      final batch = _firestore.batch();
+      for (final ref in chunk) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+
+    await userDoc.delete();
+  }
 }
