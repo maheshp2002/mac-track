@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -134,7 +135,7 @@ class _AccountsPageState extends State<AccountsPage> {
     return Scaffold(
       appBar: const CommonAppBar(title: 'Banks & Cards'),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: Stack(
           children: [
             ListView(
@@ -271,7 +272,7 @@ class _AccountsPageState extends State<AccountsPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(Icons.add_rounded, size: 18),
+                icon: const Icon(FeatherIcons.plus, size: 18),
                 label: const Text('Add Bank'),
               ),
             ],
@@ -293,7 +294,7 @@ class _AccountsPageState extends State<AccountsPage> {
           child: Column(
             children: [
               const Icon(
-                Icons.account_balance_outlined,
+                FeatherIcons.briefcase,
                 size: 40,
                 color: AppColors.secondaryGreen,
               ),
@@ -481,7 +482,7 @@ class _AccountsPageState extends State<AccountsPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(Icons.add_rounded, size: 18),
+                icon: const Icon(FeatherIcons.plus, size: 18),
                 label: const Text('New EMI'),
               ),
             ],
@@ -503,7 +504,7 @@ class _AccountsPageState extends State<AccountsPage> {
           child: Column(
             children: [
               const Icon(
-                Icons.event_repeat_rounded,
+                FeatherIcons.repeat,
                 size: 40,
                 color: AppColors.secondaryGreen,
               ),
@@ -623,8 +624,8 @@ class _AccountsPageState extends State<AccountsPage> {
                           tooltip: emi.isActive ? 'Pause EMI' : 'Resume EMI',
                           icon: Icon(
                             emi.isActive
-                                ? Icons.pause_circle_outline_rounded
-                                : Icons.play_circle_outline_rounded,
+                                ? FeatherIcons.pauseCircle
+                                : FeatherIcons.playCircle,
                           ),
                           onPressed: () {
                             if (emi.isActive) {
@@ -638,7 +639,7 @@ class _AccountsPageState extends State<AccountsPage> {
                       IconButton(
                         tooltip: 'Delete EMI',
                         icon: const Icon(
-                          Icons.delete_outline_rounded,
+                          FeatherIcons.trash2,
                           color: AppColors.danger,
                         ),
                         onPressed: () => _confirmDeleteEmi(appData, emi),

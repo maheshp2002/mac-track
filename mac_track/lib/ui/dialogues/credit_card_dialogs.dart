@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -167,7 +168,7 @@ class _AddCreditCardDialogState extends State<AddCreditCardDialog> {
       const AppDropdownItem<String>(
         value: AppConstants.otherCategory,
         label: 'Other (Swiggy / Fuel / Store Card)',
-        leading: Icon(Icons.credit_card_rounded, size: 20),
+        leading: Icon(FeatherIcons.creditCard, size: 20),
       ),
     ];
 
@@ -864,7 +865,7 @@ class _CreateEmiPlanDialogState extends State<CreateEmiPlanDialog> {
                     setState(() => _startDate = picked);
                   }
                 },
-                icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                icon: const Icon(FeatherIcons.calendar, size: 16),
                 label: Text('Start: ${DateFormat('dd MMM yyyy').format(_startDate)}'),
               ),
               const SizedBox(height: 8),
@@ -893,7 +894,7 @@ class _CreateEmiPlanDialogState extends State<CreateEmiPlanDialog> {
                         setState(() => _selectedCreditCardId = added.id);
                       }
                     },
-                    icon: const Icon(Icons.add_card_rounded, size: 18),
+                    icon: const Icon(FeatherIcons.creditCard, size: 18),
                     label: const Text('Add Credit Card First'),
                   )
                 else

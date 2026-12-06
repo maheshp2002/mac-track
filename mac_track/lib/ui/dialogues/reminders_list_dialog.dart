@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -101,7 +102,7 @@ class _RemindersListDialogState extends State<RemindersListDialog> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.battery_saver_rounded,
+                    const Icon(FeatherIcons.batteryCharging,
                         size: 18, color: AppColors.amber),
                     const SizedBox(width: 8),
                     Expanded(
@@ -124,7 +125,7 @@ class _RemindersListDialogState extends State<RemindersListDialog> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(
-                            Icons.notifications_none_rounded,
+                            FeatherIcons.bell,
                             size: 42,
                             color: AppColors.secondaryGreen,
                           ),
@@ -231,7 +232,7 @@ class _RemindersListDialogState extends State<RemindersListDialog> {
                                       style: theme.textTheme.bodySmall,
                                     ),
                                   IconButton(
-                                    icon: const Icon(Icons.edit_outlined,
+                                    icon: const Icon(FeatherIcons.edit2,
                                         size: 18),
                                     visualDensity: VisualDensity.compact,
                                     onPressed: () {
@@ -247,7 +248,7 @@ class _RemindersListDialogState extends State<RemindersListDialog> {
                                   ),
                                   IconButton(
                                     icon: const Icon(
-                                      Icons.delete_outline_rounded,
+                                      FeatherIcons.trash2,
                                       size: 18,
                                       color: AppColors.danger,
                                     ),

@@ -16,7 +16,7 @@ subprojects {
     plugins.withId("com.android.library") {
         androidComponents {
             finalizeDsl { extension ->
-                extension.ndkVersion = "29.0.14033849"
+                extension.ndkVersion = "30.0.16248370"
                 if ((extension.defaultConfig.minSdk ?: 0) < 21) {
                     extension.defaultConfig.minSdk = 21
                 }
@@ -35,7 +35,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.7.0'
+        classpath 'com.android.tools.build:gradle:9.3.1'
         classpath 'com.google.gms:google-services:4.4.1'
     }
 }

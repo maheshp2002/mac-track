@@ -18,11 +18,13 @@ void main() async {
   );
   await initializeNotifications();
   await TransactionSemanticClassifier.loadDictionary();
+  final themeManager = ThemeManager(autoInitialize: false);
+  await themeManager.initialize();
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => ThemeManager()),
+        ChangeNotifierProvider.value(value: themeManager),
         ChangeNotifierProvider(create: (_) => AppDataProvider()),
       ],
       child: const MyApp(),
@@ -38,9 +40,12 @@ class MyApp extends StatelessWidget {
     return Consumer<ThemeManager>(
       builder: (context, themeManager, child) {
         if (!themeManager.isInitialized) {
-          return const MaterialApp(
+          return MaterialApp(
             debugShowCheckedModeBanner: false,
-            home: Scaffold(
+            themeMode: themeManager.themeMode,
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            home: const Scaffold(
               body: Center(
                 child: CircularProgressIndicator(),
               ),

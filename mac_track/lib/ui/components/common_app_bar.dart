@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/services/app_data_provider.dart';
 import 'package:mac_track/ui/dialogues/reminders_list_dialog.dart';
@@ -72,13 +75,13 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
       leading: isSelectionMode
           ? IconButton(
-              icon: const Icon(Icons.close),
+              icon: const Icon(FeatherIcons.x),
               onPressed: onExitSelection,
             )
           : (onSearch != null
               ? IconButton(
                   icon: Icon(
-                    isSearchActive ? Icons.close_rounded : Icons.search_rounded,
+                    isSearchActive ? FeatherIcons.x : FeatherIcons.search,
                     color: theme.iconTheme.color,
                   ),
                   tooltip: isSearchActive ? 'Close search' : 'Search',
@@ -97,7 +100,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.delete_outline_rounded),
+                icon: const Icon(FeatherIcons.trash2),
                 onPressed: selectedCount != 0 ? onDeleteSelected : null,
               ),
             ]
@@ -107,7 +110,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                 clipBehavior: Clip.none,
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.notifications_none_rounded, size: 22),
+                    icon: const Icon(FeatherIcons.bell, size: 22),
                     tooltip: 'Reminders',
                     onPressed: () {
                       showDialog(
@@ -151,7 +154,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
               ),
               PopupMenuButton<String>(
                 color: theme.dialogTheme.backgroundColor,
-                icon: const Icon(Icons.more_vert_rounded),
+                icon: const Icon(FeatherIcons.moreVertical),
                 onSelected: (value) {
                   switch (value) {
                     case "filter":
@@ -175,38 +178,74 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                       {
                         "value": "filter",
                         "label": "Filter Transactions",
-                        "icon": Icons.tune_rounded,
+                        "icon": FeatherIcons.filter,
                         "enabled": true,
                       },
                     if (onClearAllFilters != null)
                       {
                         "value": "clear_filters",
                         "label": "Clear All Filters",
-                        "icon": Icons.filter_alt_off_rounded,
+                        "isFilterClear": true,
                         "enabled": hasActiveFilters,
                       },
                     {
                       "value": "settings",
                       "label": "Settings",
-                      "icon": Icons.settings_outlined,
+                      "icon": FeatherIcons.settings,
                     },
                   ];
 
                   return items.map((item) {
                     final isEnabled = (item["enabled"] as bool?) ?? true;
+                    final iconColor = isEnabled
+                        ? theme.iconTheme.color
+                        : theme.iconTheme.color?.withValues(alpha: 0.35);
+                    final isFilterClear = (item["isFilterClear"] as bool?) ?? false;
+                    final haloColor =
+                        theme.dialogTheme.backgroundColor ?? theme.cardColor;
                     return PopupMenuItem<String>(
                       value: item["value"] as String,
                       enabled: isEnabled,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            item["icon"] as IconData,
-                            size: 20,
-                            color: isEnabled
-                                ? theme.iconTheme.color
-                                : theme.iconTheme.color?.withValues(alpha: 0.35),
-                          ),
+                          if (isFilterClear)
+                            SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Icon(
+                                    FeatherIcons.filter,
+                                    size: 17,
+                                    color: iconColor,
+                                  ),
+                                  Transform.rotate(
+                                    angle: -math.pi / 4,
+                                    child: Container(
+                                      width: 19,
+                                      height: 3.4,
+                                      color: haloColor,
+                                    ),
+                                  ),
+                                  Transform.rotate(
+                                    angle: -math.pi / 4,
+                                    child: Icon(
+                                      FeatherIcons.minus,
+                                      size: 20,
+                                      color: iconColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            Icon(
+                              item["icon"] as IconData,
+                              size: 20,
+                              color: iconColor,
+                            ),
                           const SizedBox(width: 10),
                           Flexible(
                             child: Text(

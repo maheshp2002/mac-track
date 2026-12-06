@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -582,7 +583,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                       children: [
                         Text('Select Contact', style: theme.textTheme.titleLarge),
                         IconButton(
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(FeatherIcons.x),
                           onPressed: () => Navigator.pop(sheetCtx),
                         ),
                       ],
@@ -593,7 +594,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                     child: TextField(
                       decoration: const InputDecoration(
                         labelText: 'Search Contact',
-                        prefixIcon: Icon(Icons.search_rounded),
+                        prefixIcon: Icon(FeatherIcons.search),
                         border: OutlineInputBorder(),
                       ),
                       onChanged: (value) {
@@ -673,7 +674,7 @@ class FullScreenModalState extends State<FullScreenModal> {
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(FeatherIcons.x),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
@@ -1036,19 +1037,21 @@ class FullScreenModalState extends State<FullScreenModal> {
         ),
         if (!_isSalaryCategorySelected && !_isSelfTransferSelected) ...[
           const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: custom?.chipBackgroundColor,
+          Material(
+            color: custom?.chipBackgroundColor ?? theme.cardColor,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
+              side: BorderSide(
                 color: _isCreditExpenseSelected
                     ? AppColors.purple.withValues(alpha: 0.6)
                     : (custom?.cardBorderColor ?? Colors.grey),
                 width: 0.7,
               ),
             ),
-            child: Column(
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Column(
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1119,7 +1122,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                                           label:
                                               '${c.cardName} (${c.issuerName})',
                                           leading: const Icon(
-                                            Icons.credit_card_rounded,
+                                            FeatherIcons.creditCard,
                                             size: 20,
                                             color: AppColors.purple,
                                           ),
@@ -1154,13 +1157,14 @@ class FullScreenModalState extends State<FullScreenModal> {
                               setState(() => _selectedCreditCardId = added.id);
                             }
                           },
-                          icon: const Icon(Icons.add_card_rounded, size: 17),
+                          icon: const Icon(FeatherIcons.creditCard, size: 17),
                           label: const Text('Add'),
                         ),
                       ],
                     ),
                   ),
               ],
+            ),
             ),
           ),
         ],
@@ -1188,7 +1192,7 @@ class FullScreenModalState extends State<FullScreenModal> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: _pickDate,
-                icon: const Icon(Icons.calendar_today_rounded, size: 17),
+                icon: const Icon(FeatherIcons.calendar, size: 17),
                 label: Text(
                   DateFormat('dd MMM yyyy').format(_selectedDate),
                 ),
@@ -1201,7 +1205,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                     (_isSalaryCategorySelected || _isSelfTransferSelected)
                         ? null
                         : _pickContact,
-                icon: const Icon(Icons.person_outline_rounded, size: 17),
+                icon: const Icon(FeatherIcons.user, size: 17),
                 label: Text(
                   _selectedContactName ?? 'Add Contact',
                   overflow: TextOverflow.ellipsis,
@@ -1354,7 +1358,7 @@ class FullScreenModalState extends State<FullScreenModal> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: _pickDate,
-                icon: const Icon(Icons.calendar_today_rounded, size: 17),
+                icon: const Icon(FeatherIcons.calendar, size: 17),
                 label: Text(DateFormat('dd MMM yy').format(_selectedDate)),
               ),
             ),
@@ -1375,17 +1379,19 @@ class FullScreenModalState extends State<FullScreenModal> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: custom?.chipBackgroundColor,
+        Material(
+          color: custom?.chipBackgroundColor ?? theme.cardColor,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
+            side: BorderSide(
               color: custom?.cardBorderColor ?? Colors.grey,
               width: 0.7,
             ),
           ),
-          child: Column(
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Column(
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1448,7 +1454,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                             setState(() => _selectedCreditCardId = added.id);
                           }
                         },
-                        icon: const Icon(Icons.add_card_rounded, size: 17),
+                        icon: const Icon(FeatherIcons.creditCard, size: 17),
                         label: const Text('Add'),
                       ),
                     ],
@@ -1470,6 +1476,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                 onChanged: (v) => setState(() => _emiPostFirstNow = v),
               ),
             ],
+            ),
           ),
         ),
       ],
@@ -1511,7 +1518,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                 ? Column(
                     children: [
                       const Icon(
-                        Icons.upload_file_rounded,
+                        FeatherIcons.upload,
                         size: 36,
                         color: AppColors.secondaryGreen,
                       ),
@@ -1533,7 +1540,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                 : Row(
                     children: [
                       const Icon(
-                        Icons.table_chart_rounded,
+                        FeatherIcons.fileText,
                         color: AppColors.secondaryGreen,
                         size: 28,
                       ),
@@ -1557,7 +1564,7 @@ class FullScreenModalState extends State<FullScreenModal> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(FeatherIcons.x),
                         onPressed: () {
                           setState(() {
                             _pickedFile = null;

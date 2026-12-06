@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -85,19 +86,19 @@ class SettingsPage extends StatelessWidget {
             ThemeMode.system,
             'System Default',
             'Follows your device appearance setting',
-            Icons.brightness_auto_rounded,
+            FeatherIcons.monitor,
           ),
           (
             ThemeMode.light,
             'Light Mode',
             'Crisp bright surface palette',
-            Icons.light_mode_rounded,
+            FeatherIcons.sun,
           ),
           (
             ThemeMode.dark,
             'Dark Mode',
             'Low-glare dark surface palette',
-            Icons.dark_mode_rounded,
+            FeatherIcons.moon,
           ),
         ];
 
@@ -170,7 +171,8 @@ class SettingsPage extends StatelessWidget {
         scrolledUnderElevation: 0,
       ),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeManager.themeMode),
+        decoration:
+            AppTheme.getBackgroundDecoration(themeManager.themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -185,11 +187,12 @@ class SettingsPage extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: CircleAvatar(
-                      radius: 20,
+                      radius: 18,
                       backgroundColor:
                           AppColors.secondaryGreen.withValues(alpha: 0.14),
                       child: const Icon(
-                        Icons.person_outline_rounded,
+                        FeatherIcons.user,
+                        size: 19,
                         color: AppColors.secondaryGreen,
                       ),
                     ),
@@ -209,7 +212,7 @@ class SettingsPage extends StatelessWidget {
                   ),
                   ListTile(
                     leading: Icon(
-                      Icons.logout_rounded,
+                      FeatherIcons.logOut,
                       size: 22,
                       color: custom?.mutedTextColor,
                     ),
@@ -222,7 +225,7 @@ class SettingsPage extends StatelessWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                     trailing: Icon(
-                      Icons.chevron_right_rounded,
+                      FeatherIcons.chevronRight,
                       size: 20,
                       color: custom?.mutedTextColor,
                     ),
@@ -239,30 +242,13 @@ class SettingsPage extends StatelessWidget {
               child: _SettingsSection(
                 title: 'APPEARANCE',
                 children: [
-                  SwitchListTile(
-                    secondary: Icon(
-                      isDarkActive
-                          ? Icons.dark_mode_rounded
-                          : Icons.light_mode_rounded,
-                      size: 22,
-                      color: custom?.mutedTextColor,
-                    ),
-                    title: Text('Dark Mode', style: theme.textTheme.bodyLarge),
-                    subtitle: Text(
-                      'Quickly switch between light and dark theme',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    value: isDarkActive,
-                    activeThumbColor: AppColors.secondaryGreen,
-                    onChanged: (dark) {
-                      themeManager.setThemeMode(
-                        dark ? ThemeMode.dark : ThemeMode.light,
-                      );
-                    },
-                  ),
                   _SettingsNavTile(
-                    icon: Icons.palette_outlined,
-                    title: 'Theme Preference',
+                    icon: themeManager.themeMode == ThemeMode.system
+                        ? FeatherIcons.monitor
+                        : (isDarkActive
+                            ? FeatherIcons.moon
+                            : FeatherIcons.sun),
+                    title: 'Theme',
                     subtitle: _themeLabel(themeManager.themeMode),
                     onTap: () => _showThemePickerSheet(context, themeManager),
                   ),
@@ -278,7 +264,7 @@ class SettingsPage extends StatelessWidget {
                 title: 'DATA & BACKUP',
                 children: [
                   _SettingsNavTile(
-                    icon: Icons.cloud_sync_outlined,
+                    icon: FeatherIcons.uploadCloud,
                     title: 'Backup & Restore',
                     subtitle:
                         'Export .mactrack backup or restore records & reminders',
@@ -300,7 +286,7 @@ class SettingsPage extends StatelessWidget {
                 title: 'SUPPORT & LEGAL',
                 children: [
                   _SettingsNavTile(
-                    icon: Icons.help_outline_rounded,
+                    icon: FeatherIcons.helpCircle,
                     title: 'Help & Support',
                     subtitle: 'App guide, tips & report a bug',
                     onTap: () => Navigator.of(context).push(
@@ -308,7 +294,7 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ),
                   _SettingsNavTile(
-                    icon: Icons.privacy_tip_outlined,
+                    icon: FeatherIcons.shield,
                     title: 'Privacy Policy',
                     subtitle: 'How MacTrack handles and protects your data',
                     onTap: () => Navigator.of(context).push(
@@ -318,7 +304,7 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ),
                   _SettingsNavTile(
-                    icon: Icons.description_outlined,
+                    icon: FeatherIcons.fileText,
                     title: 'Terms & Conditions',
                     subtitle: 'Usage terms, disclaimers & responsibilities',
                     onTap: () => Navigator.of(context).push(
@@ -328,7 +314,7 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ),
                   _SettingsNavTile(
-                    icon: Icons.info_outline_rounded,
+                    icon: FeatherIcons.info,
                     title: 'About MacTrack',
                     subtitle:
                         'v${ExternalLinks.appVersion} • pmahesh.vercel.app',
@@ -351,15 +337,15 @@ class SettingsPage extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: Container(
-                      width: 34,
-                      height: 34,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: AppColors.danger.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(
-                        Icons.delete_forever_rounded,
-                        size: 20,
+                        FeatherIcons.trash2,
+                        size: 19,
                         color: AppColors.danger,
                       ),
                     ),
@@ -375,7 +361,7 @@ class SettingsPage extends StatelessWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                     trailing: const Icon(
-                      Icons.chevron_right_rounded,
+                      FeatherIcons.chevronRight,
                       size: 20,
                       color: AppColors.danger,
                     ),
@@ -428,32 +414,40 @@ class _SettingsSection extends StatelessWidget {
               ),
             ),
           ),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Material(
             color: custom?.cardBackgroundColor ?? theme.cardColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: borderColor ?? (custom?.cardBorderColor ?? Colors.grey),
-              width: 0.7,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: borderColor ?? (custom?.cardBorderColor ?? Colors.grey),
+                width: 0.7,
+              ),
             ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (int i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Divider(
-                    height: 1,
-                    indent: 56,
-                    endIndent: 16,
-                    color: (custom?.cardBorderColor ?? Colors.grey)
-                        .withValues(alpha: 0.6),
-                  ),
-                children[i],
-              ],
-            ],
+            child: ListTileTheme.merge(
+              minLeadingWidth: 36,
+              horizontalTitleGap: 14,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (int i = 0; i < children.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        indent: 66,
+                        endIndent: 16,
+                        color: theme.brightness == Brightness.dark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : const Color(0xFFE5E7EB).withValues(alpha: 0.55),
+                      ),
+                    children[i],
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -488,7 +482,7 @@ class _SettingsNavTile extends StatelessWidget {
         style: theme.textTheme.bodySmall,
       ),
       trailing: Icon(
-        Icons.chevron_right_rounded,
+        FeatherIcons.chevronRight,
         size: 20,
         color: custom?.mutedTextColor,
       ),
@@ -553,15 +547,12 @@ class _ThemeSheetTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                size: 20,
-                color: selected
-                    ? AppColors.secondaryGreen
-                    : custom?.mutedTextColor,
-              ),
+              if (selected)
+                const Icon(
+                  FeatherIcons.check,
+                  size: 20,
+                  color: AppColors.secondaryGreen,
+                ),
             ],
           ),
         ),

@@ -1,5 +1,5 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_feather_icons/flutter_feather_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';

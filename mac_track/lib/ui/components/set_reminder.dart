@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -240,7 +241,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                       child: Row(
                         children: [
                           Icon(
-                            Icons.alarm_on_rounded,
+                            expired ? FeatherIcons.bellOff : FeatherIcons.bell,
                             size: 18,
                             color: expired
                                 ? AppColors.danger
@@ -323,7 +324,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _pickStartDate,
-                      icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                      icon: const Icon(FeatherIcons.calendar, size: 16),
                       label: Text(
                         DateFormat('dd MMM yyyy').format(_startDate),
                         overflow: TextOverflow.ellipsis,
@@ -334,7 +335,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _pickTime,
-                      icon: const Icon(Icons.access_time_rounded, size: 16),
+                      icon: const Icon(FeatherIcons.clock, size: 16),
                       label: Text(_time.format(context)),
                     ),
                   ),
@@ -371,7 +372,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: _pickExpiryDate,
-                      icon: const Icon(Icons.event_busy_rounded, size: 16),
+                      icon: const Icon(FeatherIcons.calendar, size: 16),
                       label: Text(
                         'Expires: ${DateFormat('dd MMM yyyy').format(_expiresAt ?? _startDate.add(const Duration(days: 30)))}',
                       ),
@@ -389,7 +390,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                     );
                   },
                   icon: const Icon(
-                    Icons.notifications_active_outlined,
+                    FeatherIcons.bell,
                     size: 16,
                   ),
                   label: Text(
@@ -433,7 +434,7 @@ class SetReminderDialogState extends State<SetReminderDialog> {
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.danger,
                       ),
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                      icon: const Icon(FeatherIcons.trash2, size: 16),
                       label: const Text('Remove'),
                     ),
                   ],

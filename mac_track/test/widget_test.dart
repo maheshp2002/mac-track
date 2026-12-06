@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -53,7 +54,7 @@ void main() {
     await tester.tap(find.text('Reports'));
     expect(selected, 2);
 
-    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.tap(find.byIcon(FeatherIcons.plus));
     expect(added, isTrue);
   });
 
@@ -64,13 +65,13 @@ void main() {
         home: Scaffold(
           body: SafeNetworkImage(
             url: '',
-            fallback: Icon(Icons.account_balance_rounded),
+            fallback: Icon(FeatherIcons.briefcase),
           ),
         ),
       ),
     );
 
-    expect(find.byIcon(Icons.account_balance_rounded), findsOneWidget);
+    expect(find.byIcon(FeatherIcons.briefcase), findsOneWidget);
   });
 
   testWidgets('CalendarRangePickerDialog selects start and end by tapping dates',
@@ -139,12 +140,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Filter icon must NOT be outside in topbar
-    expect(find.byIcon(Icons.tune_rounded), findsNothing);
+    expect(find.byIcon(FeatherIcons.filter), findsNothing);
     // Bell icon IS outside in topbar
-    expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+    expect(find.byIcon(FeatherIcons.bell), findsOneWidget);
 
     // Open More menu
-    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.tap(find.byIcon(FeatherIcons.moreVertical));
     await tester.pumpAndSettle();
 
     expect(find.text('Filter Transactions'), findsOneWidget);
@@ -1004,7 +1005,7 @@ void main() {
     expect(find.textContaining('All Reminders'), findsNothing);
 
     // Tapping time button opens custom ModernTimePickerDialog (not generic picker)
-    await tester.tap(find.byIcon(Icons.access_time_rounded));
+    await tester.tap(find.byIcon(FeatherIcons.clock));
     await tester.pumpAndSettle();
     expect(find.text('Select Time'), findsOneWidget);
     expect(find.text('9:00 AM'), findsOneWidget);
@@ -1052,7 +1053,14 @@ void main() {
     // and shows Target Bank Account
     await tester.tap(find.text('Food').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(AppConstants.selfTransferCategory).last);
+    final selfTransferFinder = find.text(AppConstants.selfTransferCategory);
+    await tester.scrollUntilVisible(
+      selfTransferFinder,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(selfTransferFinder.last);
     await tester.pumpAndSettle();
 
     expect(find.text('Source Bank Account'), findsOneWidget);
@@ -1127,7 +1135,7 @@ void main() {
     expect(find.text('Tech Corp Salary'), findsNothing);
   });
 
-  testWidgets('DeleteAccountPage requires typing DELETE before enabling deletion button',
+  testWidgets('DeleteAccountPage requires typing delete before enabling deletion button',
       (WidgetTester tester) async {
     final appData = _FakeAppDataProvider(expenses: const []);
 
@@ -1147,13 +1155,55 @@ void main() {
 
     final buttonFinder = find.widgetWithText(
       ElevatedButton,
-      'Permanently Delete Account & Data',
+      'Delete Account',
     );
     expect(tester.widget<ElevatedButton>(buttonFinder).onPressed, isNull);
 
-    await tester.enterText(find.byType(TextField), 'DELETE');
+    await tester.enterText(find.byType(TextField), 'delete');
     await tester.pump();
     expect(tester.widget<ElevatedButton>(buttonFinder).onPressed, isNotNull);
+  });
+
+  testWidgets('AppTheme.getBackgroundDecoration follows ThemeMode.system brightness',
+      (WidgetTester tester) async {
+    BoxDecoration? lightDeco;
+    BoxDecoration? darkDeco;
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        themeMode: ThemeMode.system,
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        home: Builder(
+          builder: (ctx) {
+            lightDeco = AppTheme.getBackgroundDecoration(ThemeMode.system, ctx);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(lightDeco?.color, AppColors.backgroundLight);
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('system_dark'),
+        themeMode: ThemeMode.system,
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        home: Builder(
+          builder: (ctx) {
+            darkDeco = AppTheme.getBackgroundDecoration(ThemeMode.system, ctx);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(darkDeco?.color, AppColors.backgroundDark);
   });
 }
 

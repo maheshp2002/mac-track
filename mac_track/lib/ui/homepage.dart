@@ -1,5 +1,5 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_feather_icons/flutter_feather_icons.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -231,7 +231,7 @@ class HomePageState extends State<HomePage> {
                               : null,
                           trailing: isSelected
                               ? const Icon(
-                                  Icons.check_circle_rounded,
+                                  FeatherIcons.check,
                                   color: AppColors.secondaryGreen,
                                 )
                               : null,
@@ -251,7 +251,7 @@ class HomePageState extends State<HomePage> {
                       Navigator.of(dialogCtx).pop();
                       _showAddBankDialog(appData);
                     },
-                    icon: const Icon(Icons.add_rounded, size: 18),
+                    icon: const Icon(FeatherIcons.plus, size: 18),
                     label: const Text('Add New Bank'),
                   ),
                 ),
@@ -331,7 +331,7 @@ class HomePageState extends State<HomePage> {
                                 });
                               }
                             },
-                            icon: const Icon(Icons.date_range_rounded, size: 18),
+                            icon: const Icon(FeatherIcons.calendar, size: 18),
                             label: Text(
                               tempRange == null
                                   ? 'All Dates'
@@ -342,7 +342,7 @@ class HomePageState extends State<HomePage> {
                         ),
                         if (tempRange != null)
                           IconButton(
-                            icon: const Icon(Icons.clear_rounded),
+                            icon: const Icon(FeatherIcons.x),
                             onPressed: () => setDialogState(() {
                               tempRange = null;
                               tempQuarter = null;
@@ -371,7 +371,7 @@ class HomePageState extends State<HomePage> {
                               borderRadius: BorderRadius.circular(8),
                               child: const Padding(
                                 padding: EdgeInsets.all(4),
-                                child: Icon(Icons.chevron_left_rounded, size: 18),
+                                child: Icon(FeatherIcons.chevronLeft, size: 18),
                               ),
                             ),
                             Padding(
@@ -398,7 +398,7 @@ class HomePageState extends State<HomePage> {
                               borderRadius: BorderRadius.circular(8),
                               child: const Padding(
                                 padding: EdgeInsets.all(4),
-                                child: Icon(Icons.chevron_right_rounded, size: 18),
+                                child: Icon(FeatherIcons.chevronRight, size: 18),
                               ),
                             ),
                           ],
@@ -523,7 +523,7 @@ class HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(width: 4),
                   const Icon(
-                    Icons.keyboard_arrow_down_rounded,
+                    FeatherIcons.chevronDown,
                     color: Colors.white70,
                     size: 18,
                   ),
@@ -534,7 +534,7 @@ class HomePageState extends State<HomePage> {
           if (selectedBank != null)
             IconButton(
               icon: const Icon(
-                Icons.payments_outlined,
+                FeatherIcons.pocket,
                 color: Colors.white,
                 size: 20,
               ),
@@ -855,7 +855,7 @@ class HomePageState extends State<HomePage> {
         onDeleteSelected: () => _deleteSelectedExpenses(appData),
       ),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: Column(
           children: [
             AnimatedSize(
@@ -869,10 +869,10 @@ class HomePageState extends State<HomePage> {
                         autofocus: true,
                         decoration: InputDecoration(
                           hintText: 'Search merchant, category, amount...',
-                          prefixIcon: const Icon(Icons.search_rounded),
+                          prefixIcon: const Icon(FeatherIcons.search),
                           suffixIcon: _searchQuery.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.clear_rounded),
+                                  icon: const Icon(FeatherIcons.x),
                                   onPressed: () {
                                     _searchController.clear();
                                     setState(() => _searchQuery = '');
@@ -975,7 +975,7 @@ class HomePageState extends State<HomePage> {
                           SizedBox(
                             width: containerWidth,
                             child: FilterContainer(
-                              icon: Icons.credit_card_rounded,
+                              icon: FeatherIcons.creditCard,
                               text: 'Credit',
                               color: _selectedFilterType ==
                                           AppConstants.transactionTypeCreditExpense ||
@@ -1053,7 +1053,7 @@ class HomePageState extends State<HomePage> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const Icon(
-                                  Icons.account_balance_outlined,
+                                  FeatherIcons.briefcase,
                                   size: 48,
                                   color: AppColors.secondaryGreen,
                                 ),
@@ -1070,7 +1070,7 @@ class HomePageState extends State<HomePage> {
                                     backgroundColor: AppColors.secondaryGreen,
                                     foregroundColor: Colors.white,
                                   ),
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(FeatherIcons.plus),
                                   label: const Text('Add Bank Account'),
                                 ),
                               ],
@@ -1143,7 +1143,7 @@ class HomePageState extends State<HomePage> {
                                           },
                                           backgroundColor: AppColors.linkColor,
                                           foregroundColor: Colors.white,
-                                          icon: Icons.edit_outlined,
+                                          icon: FeatherIcons.edit2,
                                         ),
                                         SlidableAction(
                                           onPressed: (_) {
@@ -1170,7 +1170,7 @@ class HomePageState extends State<HomePage> {
                                           },
                                           backgroundColor: AppColors.danger,
                                           foregroundColor: Colors.white,
-                                          icon: Icons.delete_outline_rounded,
+                                          icon: FeatherIcons.trash2,
                                         ),
                                         SlidableAction(
                                           onPressed: (_) {
@@ -1192,11 +1192,7 @@ class HomePageState extends State<HomePage> {
                                               ? AppColors.secondaryGreen
                                               : AppColors.amber,
                                           foregroundColor: Colors.white,
-                                          icon: appData.reminderForExpense(
-                                                      item.id) !=
-                                                  null
-                                              ? Icons.alarm_on_rounded
-                                              : Icons.alarm_add_outlined,
+                                          icon: FeatherIcons.clock,
                                         ),
                                       ],
                                     ),
@@ -1222,7 +1218,7 @@ class HomePageState extends State<HomePage> {
                                             item.isDeposit
                                                 ? FeatherIcons.arrowDownLeft
                                                 : item.isCreditExpense
-                                                    ? Icons.credit_card_rounded
+                                                    ? FeatherIcons.creditCard
                                                     : item.isTransfer
                                                         ? FeatherIcons.repeat
                                                         : FeatherIcons.arrowUpRight,
@@ -1247,8 +1243,7 @@ class HomePageState extends State<HomePage> {
                                                       DateTime.now())) ...[
                                             const SizedBox(width: 6),
                                             const Icon(
-                                              Icons
-                                                  .notifications_active_outlined,
+                                              FeatherIcons.bell,
                                               size: 13,
                                               color: AppColors.secondaryGreen,
                                             ),

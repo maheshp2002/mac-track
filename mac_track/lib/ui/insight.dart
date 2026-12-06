@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -109,7 +110,7 @@ class InsightState extends State<Insight> {
     return Scaffold(
       appBar: const CommonAppBar(title: 'Insights'),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -136,7 +137,7 @@ class InsightState extends State<Insight> {
                         value: AppConstants.allItem,
                         label: 'All Banks',
                         leading: _badgeIcon(
-                          Icons.account_balance_rounded,
+                          FeatherIcons.briefcase,
                           AppColors.secondaryGreen,
                         ),
                       ),
@@ -163,7 +164,7 @@ class InsightState extends State<Insight> {
                         value: AppConstants.allItem,
                         label: 'All Cards',
                         leading: _badgeIcon(
-                          Icons.credit_card_rounded,
+                          FeatherIcons.creditCard,
                           AppColors.purple,
                         ),
                       ),
@@ -171,7 +172,7 @@ class InsightState extends State<Insight> {
                         value: _cashOnlyFilter,
                         label: 'Bank / Cash Only',
                         leading: _badgeIcon(
-                          Icons.payments_outlined,
+                          FeatherIcons.dollarSign,
                           AppColors.secondary,
                         ),
                       ),
@@ -180,7 +181,7 @@ class InsightState extends State<Insight> {
                           value: card.id,
                           label: card.cardName,
                           leading: _badgeIcon(
-                            Icons.credit_card_rounded,
+                            FeatherIcons.creditCard,
                             AppColors.purple,
                           ),
                         ),

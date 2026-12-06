@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/ui/theme.dart';
 
@@ -103,7 +104,7 @@ class AppDropdownField<T> extends StatelessWidget {
                                       ),
                                     ),
                                     IconButton(
-                                      icon: const Icon(Icons.close_rounded,
+                                      icon: const Icon(FeatherIcons.x,
                                           size: 20),
                                       onPressed: () => Navigator.of(ctx).pop(),
                                     ),
@@ -164,7 +165,7 @@ class AppDropdownField<T> extends StatelessWidget {
                                             ),
                                             if (isSelected)
                                               const Icon(
-                                                Icons.check_rounded,
+                                                FeatherIcons.check,
                                                 size: 18,
                                                 color: AppColors.secondaryGreen,
                                               ),
@@ -219,7 +220,7 @@ class AppDropdownField<T> extends StatelessWidget {
                     ),
                   ),
                   Icon(
-                    Icons.keyboard_arrow_down_rounded,
+                    FeatherIcons.chevronDown,
                     size: 18,
                     color: custom?.dropdownIconColor,
                   ),
@@ -231,7 +232,7 @@ class AppDropdownField<T> extends StatelessWidget {
           labelText: label,
           enabled: enabled,
           suffixIcon: Icon(
-            Icons.keyboard_arrow_down_rounded,
+            FeatherIcons.chevronDown,
             color: enabled
                 ? custom?.dropdownIconColor
                 : custom?.mutedTextColor.withValues(alpha: 0.4),

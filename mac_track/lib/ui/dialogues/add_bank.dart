@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/services/app_data_provider.dart';
@@ -188,7 +189,7 @@ class AddBankDialogState extends State<AddBankDialog> {
                   AppAnimatedChip(
                     label: 'Other',
                     leading: Icon(
-                      Icons.account_balance_rounded,
+                      FeatherIcons.briefcase,
                       size: 16,
                       color: _selectedBankId == AppConstants.otherCategory
                           ? Colors.white
@@ -215,7 +216,7 @@ class AddBankDialogState extends State<AddBankDialog> {
                     maxLength: 20,
                     decoration: const InputDecoration(
                       labelText: 'Custom Bank Name',
-                      prefixIcon: Icon(Icons.account_balance_outlined),
+                      prefixIcon: Icon(FeatherIcons.briefcase),
                     ),
                     cursorColor: AppColors.secondaryGreen,
                     validator: (value) {

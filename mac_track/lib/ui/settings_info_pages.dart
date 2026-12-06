@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/ui/components/animated_entrance.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
@@ -45,7 +46,7 @@ class _LegalDocumentScaffold extends StatelessWidget {
         scrolledUnderElevation: 0,
       ),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -126,7 +127,7 @@ class _LegalDocumentScaffold extends StatelessWidget {
               child: Row(
                 children: [
                   const Icon(
-                    Icons.public_rounded,
+                    FeatherIcons.globe,
                     size: 20,
                     color: AppColors.secondaryGreen,
                   ),
@@ -270,43 +271,43 @@ class HelpPage extends StatelessWidget {
   static const List<_InfoSectionData> _helpTopics = [
     _InfoSectionData(
       title: 'Banks & Consolidated Balance',
-      icon: Icons.account_balance_outlined,
+      icon: FeatherIcons.briefcase,
       body:
           'Add multiple bank accounts in the Banks & Cards tab and mark one as Primary. Tap the bank selector pill on the Home card to switch banks, or tap the card itself to flip between Monthly Expense/Income and Total Balance/Outflow.',
     ),
     _InfoSectionData(
       title: 'Transactions & Self Transfers',
-      icon: Icons.swap_horiz_rounded,
+      icon: FeatherIcons.repeat,
       body:
           'Tap the + button to record Withdrawals, Deposits, Transfers, or Credit Card Expenses. Choose the "Self Transfer" category to transfer money between your own banks—select your Source Bank Account and Target Bank Account, and MacTrack records both sides automatically.',
     ),
     _InfoSectionData(
       title: 'Credit Cards & Auto-Pay',
-      icon: Icons.credit_card_rounded,
+      icon: FeatherIcons.creditCard,
       body:
           'Credit Card expenses do not deduct from your bank cash balance until settled on the due date or via Early Pay. Manage billing cycle dates, minimum vs full auto-pay, and settlements in Banks & Cards → Credit Cards.',
     ),
     _InfoSectionData(
       title: 'EMIs & Salary Auto-Credit',
-      icon: Icons.event_repeat_rounded,
+      icon: FeatherIcons.calendar,
       body:
           'Create bank or credit card EMI plans under the EMI tab in New Transaction to auto-post monthly installments. Configure bank-specific recurring salary schedules by tapping the Salary button on your Home bank card.',
     ),
     _InfoSectionData(
       title: 'Bank Statement Import',
-      icon: Icons.upload_file_rounded,
+      icon: FeatherIcons.upload,
       body:
           'Import CSV, XLS, or XLSX bank statements directly from the Statement tab in New Transaction. Duplicate transactions are detected and skipped automatically.',
     ),
     _InfoSectionData(
       title: 'Reminders & System Alerts',
-      icon: Icons.notifications_active_outlined,
+      icon: FeatherIcons.bell,
       body:
           'Swipe left on any transaction in Home to edit, delete, or attach a reminder. For reliable background notifications on Android, allow notification, exact alarm, and unrestricted battery permissions when prompted.',
     ),
     _InfoSectionData(
       title: 'Reports & .mactrack Backups',
-      icon: Icons.analytics_outlined,
+      icon: FeatherIcons.barChart2,
       body:
           'Generate detailed PDF and Excel statements (including Credit Cards & EMIs) in the Reports tab. Use Settings → Backup & Restore to export a lossless .mactrack file or migrate all data and system reminders to another account.',
     ),
@@ -327,7 +328,7 @@ class HelpPage extends StatelessWidget {
         scrolledUnderElevation: 0,
       ),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -356,7 +357,7 @@ class HelpPage extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
-                        Icons.help_outline_rounded,
+                        FeatherIcons.helpCircle,
                         color: AppColors.secondaryGreen,
                         size: 24,
                       ),
@@ -411,7 +412,7 @@ class HelpPage extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
-                        topic.icon ?? Icons.info_outline_rounded,
+                        topic.icon ?? FeatherIcons.info,
                         size: 18,
                         color: AppColors.secondaryGreen,
                       ),
@@ -465,7 +466,7 @@ class HelpPage extends StatelessWidget {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(
-                            Icons.bug_report_outlined,
+                            FeatherIcons.alertCircle,
                             color: AppColors.amber,
                             size: 22,
                           ),
@@ -500,7 +501,7 @@ class HelpPage extends StatelessWidget {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: ExternalLinks.openDeveloperWebsite,
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        icon: const Icon(FeatherIcons.externalLink, size: 18),
                         label: const Text('Report Bug at pmahesh.vercel.app'),
                       ),
                     ),
@@ -533,7 +534,7 @@ class AboutPage extends StatelessWidget {
         scrolledUnderElevation: 0,
       ),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -643,7 +644,7 @@ class AboutPage extends StatelessWidget {
                       backgroundColor:
                           AppColors.secondaryGreen.withValues(alpha: 0.14),
                       child: const Icon(
-                        Icons.person_outline_rounded,
+                        FeatherIcons.user,
                         color: AppColors.secondaryGreen,
                       ),
                     ),
@@ -658,7 +659,7 @@ class AboutPage extends StatelessWidget {
                         color: AppColors.linkColor,
                       ),
                     ),
-                    trailing: const Icon(Icons.open_in_new_rounded, size: 19),
+                    trailing: const Icon(FeatherIcons.externalLink, size: 19),
                     onTap: ExternalLinks.openDeveloperWebsite,
                   ),
                 ],
@@ -668,7 +669,7 @@ class AboutPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
               child: Text(
-                'LEGAL & LICENSES',
+                'LICENSES',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: AppColors.secondaryGreen,
                   fontWeight: FontWeight.w700,
@@ -689,31 +690,9 @@ class AboutPage extends StatelessWidget {
               child: Column(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.privacy_tip_outlined, size: 22),
-                    title: const Text('Privacy Policy'),
-                    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const PrivacyPolicyPage(),
-                      ),
-                    ),
-                  ),
-                  const Divider(height: 1, indent: 56, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.description_outlined, size: 22),
-                    title: const Text('Terms & Conditions'),
-                    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const TermsConditionsPage(),
-                      ),
-                    ),
-                  ),
-                  const Divider(height: 1, indent: 56, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.article_outlined, size: 22),
+                    leading: const Icon(FeatherIcons.bookOpen, size: 22),
                     title: const Text('Open Source Licenses'),
-                    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                    trailing: const Icon(FeatherIcons.chevronRight, size: 20),
                     onTap: () => showLicensePage(
                       context: context,
                       applicationName: 'MacTrack',
@@ -726,7 +705,7 @@ class AboutPage extends StatelessWidget {
                           width: 48,
                           height: 48,
                           errorBuilder: (_, __, ___) => const Icon(
-                            Icons.account_balance_wallet_rounded,
+                            FeatherIcons.dollarSign,
                             size: 40,
                           ),
                         ),

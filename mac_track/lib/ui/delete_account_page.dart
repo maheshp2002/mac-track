@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -21,8 +22,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
   final TextEditingController _confirmController = TextEditingController();
   bool _isDeleting = false;
 
-  bool get _isConfirmed =>
-      _confirmController.text.trim().toUpperCase() == 'DELETE';
+  bool get _isConfirmed => _confirmController.text.trim() == 'delete';
 
   @override
   void dispose() {
@@ -108,7 +108,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
         scrolledUnderElevation: 0,
       ),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -140,7 +140,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
-                            Icons.warning_amber_rounded,
+                            FeatherIcons.alertTriangle,
                             color: AppColors.danger,
                             size: 24,
                           ),
@@ -184,7 +184,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                             const Padding(
                               padding: EdgeInsets.only(top: 5),
                               child: Icon(
-                                Icons.circle,
+                                FeatherIcons.circle,
                                 size: 6,
                                 color: AppColors.danger,
                               ),
@@ -223,7 +223,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                 child: Row(
                   children: [
                     const Icon(
-                      Icons.save_alt_rounded,
+                      FeatherIcons.download,
                       color: AppColors.secondaryGreen,
                       size: 22,
                     ),
@@ -274,100 +274,140 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: _isConfirmed
-                        ? AppColors.danger
+                        ? AppColors.danger.withValues(alpha: 0.65)
                         : (custom?.cardBorderColor ?? Colors.grey),
-                    width: _isConfirmed ? 1.1 : 0.7,
+                    width: _isConfirmed ? 1.0 : 0.7,
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          'To confirm, type',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                    Text.rich(
+                      TextSpan(
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: custom?.mutedTextColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.danger.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: AppColors.danger.withValues(alpha: 0.4),
-                              width: 0.7,
-                            ),
-                          ),
-                          child: const Text(
-                            'DELETE',
+                        children: [
+                          const TextSpan(text: 'Type '),
+                          TextSpan(
+                            text: 'delete',
                             style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                              color: AppColors.danger,
-                              letterSpacing: 1,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              color: AppColors.danger.withValues(alpha: 0.9),
                             ),
                           ),
-                        ),
-                        Text(
-                          'in the box below:',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                          const TextSpan(text: ' below to confirm'),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: _confirmController,
                       enabled: !_isDeleting,
-                      textCapitalization: TextCapitalization.characters,
+                      textCapitalization: TextCapitalization.none,
                       autocorrect: false,
                       enableSuggestions: false,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: theme.textTheme.bodyLarge?.color
+                            ?.withValues(alpha: 0.88),
                       ),
                       decoration: InputDecoration(
-                        hintText: 'DELETE',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        hintText: 'delete',
+                        hintStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: (custom?.mutedTextColor ?? Colors.grey)
+                              .withValues(alpha: 0.55),
+                        ),
+                        filled: true,
+                        fillColor: theme.brightness == Brightness.dark
+                            ? Colors.white.withValues(alpha: 0.04)
+                            : const Color(0xFFF3F4F6),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: BorderSide(
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.white.withValues(alpha: 0.09)
+                                : const Color(0xFFE5E7EB),
+                            width: 0.7,
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: BorderSide(
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.white.withValues(alpha: 0.09)
+                                : const Color(0xFFE5E7EB),
+                            width: 0.7,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: BorderSide(
+                            color: AppColors.danger.withValues(alpha: 0.55),
+                            width: 0.9,
+                          ),
+                        ),
+                        prefixIconConstraints: const BoxConstraints(
+                          minWidth: 38,
+                          minHeight: 36,
+                        ),
                         prefixIcon: Icon(
-                          Icons.lock_outline_rounded,
-                          color: _isConfirmed
-                              ? AppColors.danger
-                              : custom?.mutedTextColor,
+                          FeatherIcons.edit3,
+                          size: 16,
+                          color: (_isConfirmed
+                                  ? AppColors.danger
+                                  : custom?.mutedTextColor)
+                              ?.withValues(alpha: 0.75),
+                        ),
+                        suffixIconConstraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
                         ),
                         suffixIcon: _isConfirmed
-                            ? const Icon(
-                                Icons.check_circle_rounded,
-                                color: AppColors.danger,
+                            ? Icon(
+                                FeatherIcons.check,
+                                size: 16,
+                                color: AppColors.danger.withValues(alpha: 0.85),
                               )
                             : null,
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
-                      height: 48,
+                      height: 44,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
+                          elevation: 0,
+                          shadowColor: Colors.transparent,
                           backgroundColor: AppColors.danger,
                           foregroundColor: Colors.white,
                           disabledBackgroundColor:
-                              AppColors.danger.withValues(alpha: 0.28),
+                              AppColors.danger.withValues(alpha: 0.10),
                           disabledForegroundColor:
-                              Colors.white.withValues(alpha: 0.65),
+                              AppColors.danger.withValues(alpha: 0.45),
+                          side: _isConfirmed
+                              ? null
+                              : BorderSide(
+                                  color: AppColors.danger.withValues(alpha: 0.22),
+                                  width: 0.7,
+                                ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(11),
                           ),
                         ),
                         onPressed: (_isConfirmed && !_isDeleting)
@@ -375,19 +415,20 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                             : null,
                         icon: _isDeleting
                             ? const SizedBox(
-                                width: 18,
-                                height: 18,
+                                width: 16,
+                                height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.delete_forever_rounded),
+                            : const Icon(FeatherIcons.trash2, size: 16),
                         label: Text(
-                          _isDeleting
-                              ? 'Deleting Account & Data...'
-                              : 'Permanently Delete Account & Data',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          _isDeleting ? 'Deleting...' : 'Delete Account',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),

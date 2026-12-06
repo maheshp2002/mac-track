@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/ui/theme.dart';
 
@@ -68,7 +69,7 @@ class CommonDialog extends StatelessWidget {
             ),
             if (showCloseButton)
               IconButton(
-                icon: const Icon(Icons.close),
+                icon: const Icon(FeatherIcons.x),
                 tooltip: 'Close',
                 onPressed: () => Navigator.of(context).pop(),
               ),

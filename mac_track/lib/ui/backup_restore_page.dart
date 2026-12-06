@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -167,7 +168,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         scrolledUnderElevation: 0,
       ),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -201,7 +202,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
-                            Icons.cloud_done_outlined,
+                            FeatherIcons.uploadCloud,
                             color: AppColors.secondaryGreen,
                             size: 22,
                           ),
@@ -273,7 +274,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                     Row(
                       children: [
                         const Icon(
-                          Icons.file_download_outlined,
+                          FeatherIcons.download,
                           color: AppColors.secondaryGreen,
                           size: 22,
                         ),
@@ -306,7 +307,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Icon(Icons.save_alt_rounded, size: 18),
+                                : const Icon(FeatherIcons.download, size: 18),
                             label: Text(
                               _isExporting ? 'Exporting...' : 'Save .mactrack',
                             ),
@@ -317,7 +318,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                           onPressed: (_isExporting || _isImporting)
                               ? null
                               : () => _exportBackup(shareSheet: true),
-                          icon: const Icon(Icons.share_rounded, size: 17),
+                          icon: const Icon(FeatherIcons.share2, size: 17),
                           label: const Text('Share'),
                         ),
                       ],
@@ -347,7 +348,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                     Row(
                       children: [
                         const Icon(
-                          Icons.restore_rounded,
+                          FeatherIcons.rotateCcw,
                           color: AppColors.linkColor,
                           size: 22,
                         ),
@@ -370,7 +371,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         onPressed: (_isExporting || _isImporting)
                             ? null
                             : _pickBackupFile,
-                        icon: const Icon(Icons.upload_file_rounded, size: 18),
+                        icon: const Icon(FeatherIcons.upload, size: 18),
                         label: Text(
                           _pendingImport == null
                               ? 'Choose .mactrack Backup File'
@@ -418,18 +419,19 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     AppThemeExtension? custom,
     AccountBackupPayload payload,
   ) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.secondaryGreen.withValues(alpha: 0.08),
+    return Material(
+      color: AppColors.secondaryGreen.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
+        side: BorderSide(
           color: AppColors.secondaryGreen.withValues(alpha: 0.45),
           width: 0.8,
         ),
       ),
-      child: Column(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
@@ -508,7 +510,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         color: Colors.white,
                       ),
                     )
-                  : const Icon(Icons.restore_rounded, size: 18),
+                  : const Icon(FeatherIcons.rotateCcw, size: 18),
               label: Text(
                 _isImporting
                     ? 'Restoring Data & Reminders...'
@@ -519,6 +521,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

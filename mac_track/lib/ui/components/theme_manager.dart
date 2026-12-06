@@ -8,11 +8,19 @@ class ThemeManager extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   bool get isInitialized => _isInitialized;
 
-  ThemeManager() {
-    _initialize();
+  Future<void>? _initFuture;
+
+  ThemeManager({bool autoInitialize = true}) {
+    if (autoInitialize) {
+      _initFuture = initialize();
+    }
   }
 
-  Future<void> _initialize() async {
+  Future<void> initialize() {
+    return _initFuture ??= _initializeInternal();
+  }
+
+  Future<void> _initializeInternal() async {
     await _loadThemeMode();
     _isInitialized = true;
     notifyListeners();
@@ -21,7 +29,11 @@ class ThemeManager extends ChangeNotifier {
   Future<void> _loadThemeMode() async {
     final prefs = await SharedPreferences.getInstance();
     final themeIndex = prefs.getInt('themeMode') ?? 0;
-    _themeMode = ThemeMode.values[themeIndex];
+    if (themeIndex >= 0 && themeIndex < ThemeMode.values.length) {
+      _themeMode = ThemeMode.values[themeIndex];
+    } else {
+      _themeMode = ThemeMode.system;
+    }
   }
 
   void toggleTheme() async {

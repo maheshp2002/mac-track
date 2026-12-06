@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/ui/components/main_screen.dart';
@@ -85,7 +86,7 @@ class SplashScreenState extends State<SplashScreen>
               'assets/logo/logo-icon.png',
               width: 140,
               errorBuilder: (_, __, ___) => const Icon(
-                Icons.account_balance_wallet_rounded,
+                FeatherIcons.dollarSign,
                 size: 64,
                 color: AppColors.secondaryGreen,
               ),

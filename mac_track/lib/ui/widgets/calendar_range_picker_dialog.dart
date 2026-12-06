@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/ui/theme.dart';
@@ -401,7 +402,7 @@ class _CalendarPickerContent extends StatelessWidget {
                   if (onClearSelection != null)
                     InkWell(
                       onTap: onClearSelection,
-                      child: const Icon(Icons.close_rounded, size: 16),
+                      child: const Icon(FeatherIcons.x, size: 16),
                     ),
                 ],
               ),
@@ -414,7 +415,7 @@ class _CalendarPickerContent extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
-                icon: const Icon(Icons.chevron_left_rounded),
+                icon: const Icon(FeatherIcons.chevronLeft),
                 onPressed: () {
                   onVisibleMonthChanged(
                     _clampMonth(
@@ -438,7 +439,7 @@ class _CalendarPickerContent extends StatelessWidget {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.chevron_right_rounded),
+                icon: const Icon(FeatherIcons.chevronRight),
                 onPressed: () {
                   onVisibleMonthChanged(
                     _clampMonth(

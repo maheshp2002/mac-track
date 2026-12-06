@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/models/credit_card_item.dart';
@@ -222,7 +223,7 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
             child: Column(
               children: [
                 const Icon(
-                  Icons.credit_card_outlined,
+                  FeatherIcons.creditCard,
                   size: 42,
                   color: AppColors.neonInflow,
                 ),
@@ -352,7 +353,7 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             ),
-            icon: const Icon(Icons.add_card_rounded, size: 17),
+            icon: const Icon(FeatherIcons.creditCard, size: 17),
             label: const Text('Add Card'),
           ),
         ],
@@ -596,7 +597,7 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
       ),
       child: Row(
         children: [
-          const Icon(Icons.swipe_vertical_rounded, size: 14, color: Colors.white60),
+          const Icon(FeatherIcons.move, size: 14, color: Colors.white60),
           const SizedBox(width: 6),
           Text(
             'Swipe card • ${_activeIndex + 1}/${cards.length}',
@@ -802,22 +803,22 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
     return Row(
       children: [
         actionCircle(
-          icon: Icons.payment_rounded,
+          icon: FeatherIcons.dollarSign,
           label: 'pay bill',
           onTap: () => widget.onPayCard(card),
         ),
         actionCircle(
-          icon: Icons.event_repeat_rounded,
+          icon: FeatherIcons.repeat,
           label: 'card emis',
           onTap: widget.onOpenEmisTab,
         ),
         actionCircle(
-          icon: Icons.edit_outlined,
+          icon: FeatherIcons.edit2,
           label: 'edit card',
           onTap: () => widget.onEditCard(card),
         ),
         actionCircle(
-          icon: Icons.delete_outline_rounded,
+          icon: FeatherIcons.trash2,
           label: 'delete card',
           iconColor: theme.colorScheme.error,
           onTap: () => widget.onDeleteCard(card),
@@ -1259,7 +1260,7 @@ class _LuxuryFlipCreditCardState extends State<_LuxuryFlipCreditCard> {
                 child: Row(
                   children: [
                     Icon(
-                      Icons.credit_card_rounded,
+                      FeatherIcons.creditCard,
                       color: palette.chipAccent,
                       size: 18,
                     ),
@@ -1333,7 +1334,7 @@ class _LuxuryFlipCreditCardState extends State<_LuxuryFlipCreditCard> {
               ),
               const SizedBox(width: 8),
               Icon(
-                Icons.wifi_rounded,
+                FeatherIcons.wifi,
                 size: 17,
                 color: Colors.white.withValues(alpha: 0.6),
               ),

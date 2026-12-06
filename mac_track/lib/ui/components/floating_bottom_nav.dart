@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/nav_clipper.dart';
@@ -90,8 +91,8 @@ class FloatingBottomNav extends StatelessWidget {
                         children: [
                           Expanded(
                             child: _NavTabItem(
-                              icon: Icons.home_outlined,
-                              activeIcon: Icons.home_rounded,
+                              icon: FeatherIcons.home,
+                              activeIcon: FeatherIcons.home,
                               label: 'Home',
                               isSelected: currentIndex == 0,
                               onTap: () => onTap(0),
@@ -99,8 +100,8 @@ class FloatingBottomNav extends StatelessWidget {
                           ),
                           Expanded(
                             child: _NavTabItem(
-                              icon: Icons.insights_outlined,
-                              activeIcon: Icons.insights_rounded,
+                              icon: FeatherIcons.trendingUp,
+                              activeIcon: FeatherIcons.trendingUp,
                               label: 'Insights',
                               isSelected: currentIndex == 1,
                               onTap: () => onTap(1),
@@ -109,8 +110,8 @@ class FloatingBottomNav extends StatelessWidget {
                           const SizedBox(width: fabSize + 24),
                           Expanded(
                             child: _NavTabItem(
-                              icon: Icons.description_outlined,
-                              activeIcon: Icons.description_rounded,
+                              icon: FeatherIcons.fileText,
+                              activeIcon: FeatherIcons.fileText,
                               label: 'Reports',
                               isSelected: currentIndex == 2,
                               onTap: () => onTap(2),
@@ -118,8 +119,8 @@ class FloatingBottomNav extends StatelessWidget {
                           ),
                           Expanded(
                             child: _NavTabItem(
-                              icon: Icons.account_balance_outlined,
-                              activeIcon: Icons.account_balance_rounded,
+                              icon: FeatherIcons.briefcase,
+                              activeIcon: FeatherIcons.briefcase,
                               label: 'Banks',
                               isSelected: currentIndex == 3,
                               onTap: () => onTap(3),
@@ -268,9 +269,9 @@ class _CircularAddFabState extends State<_CircularAddFab> {
           ),
           alignment: Alignment.center,
           child: const Icon(
-            Icons.add_rounded,
+            FeatherIcons.plus,
             color: Colors.white,
-            size: 30,
+            size: 28,
           ),
         ),
       ),

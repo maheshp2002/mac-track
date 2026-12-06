@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:feather_icons/feather_icons.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -171,7 +172,7 @@ class _SignInPageState extends State<SignInPage> {
                                 width: 22,
                                 height: 22,
                                 errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.login_rounded,
+                                  FeatherIcons.logIn,
                                   size: 20,
                                 ),
                               ),

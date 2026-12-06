@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -72,7 +73,6 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
     final schedules = appData.salaries
         .where((s) => s.bankId == widget.selectedBankId)
         .toList();
-    final selectedBankName = appData.bankDisplayName(widget.selectedBankId);
     final salaryEntries = appData.expenses.where((entry) {
       if (entry.bankId != widget.selectedBankId) return false;
       if (!entry.isSalary) return false;
@@ -100,39 +100,6 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
         height: 380,
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: custom?.chipBackgroundColor,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: custom?.cardBorderColor ?? Colors.grey,
-                    width: 0.7,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    BankBadge(bankName: selectedBankName, size: 20),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        selectedBankName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
             CurvedToggleButton(
               selectedIndex: _tabIndex,
               labels: [
@@ -174,7 +141,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
-                Icons.event_repeat_rounded,
+                FeatherIcons.repeat,
                 size: 40,
                 color: AppColors.secondaryGreen,
               ),
@@ -298,7 +265,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Icon(Icons.schedule_rounded, size: 14),
+                  const Icon(FeatherIcons.clock, size: 14),
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
@@ -356,7 +323,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
                                 }
                               }
                             },
-                      icon: const Icon(Icons.bolt_rounded, size: 16),
+                      icon: const Icon(FeatherIcons.zap, size: 16),
                       label: const Text('Credit Now'),
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
@@ -364,7 +331,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
                       ),
                     ),
                   IconButton(
-                    icon: const Icon(Icons.edit_outlined, size: 19),
+                    icon: const Icon(FeatherIcons.edit2, size: 19),
                     tooltip: 'Edit',
                     visualDensity: VisualDensity.compact,
                     onPressed:
@@ -372,7 +339,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
                   ),
                   IconButton(
                     icon: const Icon(
-                      Icons.delete_outline_rounded,
+                      FeatherIcons.trash2,
                       size: 19,
                       color: AppColors.danger,
                     ),
@@ -474,7 +441,7 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
                 )
               : IconButton(
                   icon: const Icon(
-                    Icons.delete_outline_rounded,
+                    FeatherIcons.trash2,
                     color: AppColors.danger,
                   ),
                   onPressed: () {
@@ -726,7 +693,7 @@ class _SalaryEditorDialogState extends State<_SalaryEditorDialog> {
                           setState(() => _timeOfDay = picked);
                         }
                       },
-                      icon: const Icon(Icons.access_time_rounded, size: 18),
+                      icon: const Icon(FeatherIcons.clock, size: 18),
                       label: Text(_timeOfDay.format(context)),
                     ),
                   ),

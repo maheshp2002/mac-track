@@ -268,6 +268,7 @@ class AppTheme {
     ),
     iconTheme: const IconThemeData(color: Color(0xFF1F2937)),
     primaryColor: AppColors.secondaryGreen,
+    cardColor: AppColors.surfaceLight,
     scaffoldBackgroundColor: AppColors.backgroundLight,
     textTheme: TextTheme(
       displayLarge:
@@ -373,6 +374,7 @@ class AppTheme {
     ),
     iconTheme: const IconThemeData(color: Color(0xFFF3F4F6)),
     primaryColor: AppColors.primaryGreen,
+    cardColor: AppColors.surfaceDark,
     scaffoldBackgroundColor: AppColors.backgroundDark,
     textTheme: TextTheme(
       displayLarge: AppTextStyles.headline.copyWith(color: Colors.white),
@@ -405,11 +407,18 @@ class AppTheme {
     ),
   );
 
-  static BoxDecoration getBackgroundDecoration(ThemeMode themeMode) {
+  static BoxDecoration getBackgroundDecoration(
+    ThemeMode themeMode, [
+    BuildContext? context,
+  ]) {
+    final isDark = context != null
+        ? Theme.of(context).brightness == Brightness.dark
+        : (themeMode == ThemeMode.dark ||
+            (themeMode == ThemeMode.system &&
+                WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                    Brightness.dark));
     return BoxDecoration(
-      color: themeMode == ThemeMode.dark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+      color: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
     );
   }
 }

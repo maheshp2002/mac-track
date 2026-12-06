@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 
 class CategoryVisual {
@@ -15,7 +16,7 @@ class BankVisual {
   const BankVisual({
     required this.code,
     required this.color,
-    this.icon = Icons.account_balance_rounded,
+    this.icon = FeatherIcons.briefcase,
   });
 }
 
@@ -24,68 +25,68 @@ class AppIcons {
     final key = (categoryName ?? '').trim().toLowerCase();
 
     if (key.contains('food') || key.contains('dining') || key.contains('restaurant')) {
-      return const CategoryVisual(Icons.restaurant_rounded, Color(0xFFEA580C));
+      return const CategoryVisual(FeatherIcons.coffee, Color(0xFFEA580C));
     }
     if (key.contains('grocery') || key.contains('supermarket')) {
-      return const CategoryVisual(Icons.shopping_basket_rounded, Color(0xFF16A34A));
+      return const CategoryVisual(FeatherIcons.shoppingCart, Color(0xFF16A34A));
     }
     if (key.contains('trip') ||
         key.contains('vacation') ||
         key.contains('holiday') ||
         key.contains('resort') ||
         key.contains('tour')) {
-      return const CategoryVisual(Icons.luggage_rounded, Color(0xFF0891B2));
+      return const CategoryVisual(FeatherIcons.compass, Color(0xFF0891B2));
     }
     if (key.contains('travel') || key.contains('cab') || key.contains('flight')) {
-      return const CategoryVisual(Icons.directions_car_rounded, Color(0xFF0284C7));
+      return const CategoryVisual(FeatherIcons.navigation, Color(0xFF0284C7));
     }
     if (key.contains('shop') || key.contains('amazon') || key.contains('flipkart')) {
-      return const CategoryVisual(Icons.shopping_bag_rounded, Color(0xFFDB2777));
+      return const CategoryVisual(FeatherIcons.shoppingBag, Color(0xFFDB2777));
     }
     if (key.contains('entertain') || key.contains('movie') || key.contains('ott')) {
-      return const CategoryVisual(Icons.movie_rounded, Color(0xFF7C3AED));
+      return const CategoryVisual(FeatherIcons.film, Color(0xFF7C3AED));
     }
     if (key.contains('electric')) {
-      return const CategoryVisual(Icons.bolt_rounded, Color(0xFFD97706));
+      return const CategoryVisual(FeatherIcons.zap, Color(0xFFD97706));
     }
     if (key.contains('water')) {
-      return const CategoryVisual(Icons.water_drop_rounded, Color(0xFF0891B2));
+      return const CategoryVisual(FeatherIcons.droplet, Color(0xFF0891B2));
     }
     if (key.contains('utilit') || key.contains('bill') || key.contains('recharge')) {
-      return const CategoryVisual(Icons.receipt_long_rounded, Color(0xFFCA8A04));
+      return const CategoryVisual(FeatherIcons.fileText, Color(0xFFCA8A04));
     }
     if (key.contains('fuel') || key.contains('petrol') || key.contains('diesel')) {
-      return const CategoryVisual(Icons.local_gas_station_rounded, Color(0xFFDC2626));
+      return const CategoryVisual(FeatherIcons.truck, Color(0xFFDC2626));
     }
     if (key.contains('fitness') || key.contains('gym')) {
-      return const CategoryVisual(Icons.fitness_center_rounded, Color(0xFF059669));
+      return const CategoryVisual(FeatherIcons.activity, Color(0xFF059669));
     }
     if (key.contains('health') || key.contains('medical') || key.contains('hospital')) {
-      return const CategoryVisual(Icons.medical_services_rounded, Color(0xFFE11D48));
+      return const CategoryVisual(FeatherIcons.heart, Color(0xFFE11D48));
     }
     if (key.contains('educat') || key.contains('school') || key.contains('college')) {
-      return const CategoryVisual(Icons.school_rounded, Color(0xFF4F46E5));
+      return const CategoryVisual(FeatherIcons.bookOpen, Color(0xFF4F46E5));
     }
     if (key.contains('rent') || key.contains('house')) {
-      return const CategoryVisual(Icons.home_rounded, Color(0xFF0D9488));
+      return const CategoryVisual(FeatherIcons.home, Color(0xFF0D9488));
     }
     if (key.contains('salary') || key.contains('income') || key.contains('payroll')) {
-      return const CategoryVisual(Icons.payments_rounded, Color(0xFF059669));
+      return const CategoryVisual(FeatherIcons.dollarSign, Color(0xFF059669));
     }
     if (key.contains('self transfer') || key.contains('self bank')) {
-      return const CategoryVisual(Icons.sync_alt_rounded, Color(0xFF0284C7));
+      return const CategoryVisual(FeatherIcons.refreshCw, Color(0xFF0284C7));
     }
     if (key.contains('transfer') || key.contains('upi') || key.contains('neft')) {
-      return const CategoryVisual(Icons.swap_horiz_rounded, Color(0xFF2563EB));
+      return const CategoryVisual(FeatherIcons.repeat, Color(0xFF2563EB));
     }
     if (key.contains('insur')) {
-      return const CategoryVisual(Icons.verified_user_rounded, Color(0xFF0F766E));
+      return const CategoryVisual(FeatherIcons.shield, Color(0xFF0F766E));
     }
     if (key.contains('tax') || key.contains('gst')) {
-      return const CategoryVisual(Icons.account_balance_rounded, Color(0xFF475569));
+      return const CategoryVisual(FeatherIcons.percent, Color(0xFF475569));
     }
 
-    return const CategoryVisual(Icons.category_rounded, Color(0xFF64748B));
+    return const CategoryVisual(FeatherIcons.tag, Color(0xFF64748B));
   }
 
   static BankVisual bankVisual(String? bankIdOrName) {
@@ -143,7 +144,7 @@ class AppIcons {
       return const BankVisual(
         code: 'ALL',
         color: Color(0xFF059669),
-        icon: Icons.account_balance_wallet_rounded,
+        icon: FeatherIcons.briefcase,
       );
     }
 

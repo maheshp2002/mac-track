@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
@@ -353,7 +354,7 @@ class _ReportsPageState extends State<ReportsPage> {
     return Scaffold(
       appBar: const CommonAppBar(title: 'Financial Reports'),
       body: Container(
-        decoration: AppTheme.getBackgroundDecoration(themeMode),
+        decoration: AppTheme.getBackgroundDecoration(themeMode, context),
         child: ListView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -460,7 +461,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       value: c.id,
                       label: '${c.cardName} (${c.issuerName})',
                       leading: const Icon(
-                        Icons.credit_card_rounded,
+                        FeatherIcons.creditCard,
                         size: 18,
                         color: AppColors.purple,
                       ),
@@ -506,7 +507,7 @@ class _ReportsPageState extends State<ReportsPage> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.picture_as_pdf_rounded, size: 19),
+                        : const Icon(FeatherIcons.fileText, size: 19),
                     label: const Text(
                       'Export PDF',
                       style: TextStyle(fontWeight: FontWeight.w600),
@@ -545,7 +546,7 @@ class _ReportsPageState extends State<ReportsPage> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.table_view_rounded, size: 19),
+                        : const Icon(FeatherIcons.grid, size: 19),
                     label: const Text(
                       'Export Excel',
                       style: TextStyle(fontWeight: FontWeight.w600),
@@ -1045,7 +1046,7 @@ class _ReportsPageState extends State<ReportsPage> {
                             borderRadius: BorderRadius.circular(9),
                           ),
                           child: const Icon(
-                            Icons.credit_card_rounded,
+                            FeatherIcons.creditCard,
                             color: AppColors.purple,
                             size: 18,
                           ),
@@ -1193,8 +1194,8 @@ class _ReportsPageState extends State<ReportsPage> {
                           ),
                           child: Icon(
                             e.isCreditCardEmi
-                                ? Icons.credit_score_rounded
-                                : Icons.event_repeat_rounded,
+                                ? FeatherIcons.creditCard
+                                : FeatherIcons.repeat,
                             color: completed
                                 ? AppColors.secondaryGreen
                                 : AppColors.amber,

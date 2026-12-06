@@ -48,7 +48,7 @@ dependencies:
   # Styles
   google_fonts: ^6.2.1
   font_awesome_flutter: ^10.7.0
-  flutter_feather_icons: ^2.0.0+1
+  feather_icons: ^1.2.0
   intl: ^0.19.0
 
   # Components
