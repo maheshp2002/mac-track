@@ -1393,12 +1393,17 @@ void main() {
 
     // Manage Salary button is disabled
     final salaryBtn = tester.widget<IconButton>(
-      find.byTooltip('Add a bank first'),
+      find.ancestor(
+        of: find.byTooltip('Add a bank first'),
+        matching: find.byType(IconButton),
+      ),
     );
     expect(salaryBtn.onPressed, isNull);
 
     // Add Bank Account button sits cleanly above the FloatingBottomNav top edge
-    final addBankRect = tester.getRect(find.text('Add Bank Account'));
+    final addBankRect = tester.getRect(
+      find.widgetWithText(ElevatedButton, 'Add Bank Account'),
+    );
     final navRect = tester.getRect(find.byType(FloatingBottomNav));
     expect(addBankRect.bottom, lessThan(navRect.top));
   });

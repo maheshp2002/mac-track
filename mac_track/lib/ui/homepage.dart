@@ -492,7 +492,9 @@ class HomePageState extends State<HomePage> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           InkWell(
-            onTap: () => _showBankSelectionDialog(theme, appData),
+            onTap: () => appData.userBanks.isEmpty
+                ? _showAddBankDialog(appData)
+                : _showBankSelectionDialog(theme, appData),
             borderRadius: BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -934,118 +936,120 @@ class HomePageState extends State<HomePage> {
                       secondaryMetric: secondaryMetric,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  AnimatedEntrance(
-                    delay: const Duration(milliseconds: 220),
-                    child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final containerWidth = (constraints.maxWidth - 24) / 4;
-                      return Row(
+                  if (appData.userBanks.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    AnimatedEntrance(
+                      delay: const Duration(milliseconds: 220),
+                      child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final containerWidth = (constraints.maxWidth - 24) / 4;
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            SizedBox(
+                              width: containerWidth,
+                              child: FilterContainer(
+                                icon: FeatherIcons.arrowDownLeft,
+                                text: AppConstants.transactionTypeDeposit,
+                                color: _selectedFilterType ==
+                                            AppConstants.transactionTypeDeposit ||
+                                        _selectedFilterType == null
+                                    ? const Color(0xFF059669)
+                                    : const Color(0xFF6B7280),
+                                onTap: () {
+                                  setState(() {
+                                    _selectedFilterType = _selectedFilterType ==
+                                            AppConstants.transactionTypeDeposit
+                                        ? null
+                                        : AppConstants.transactionTypeDeposit;
+                                  });
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: containerWidth,
+                              child: FilterContainer(
+                                icon: FeatherIcons.arrowUpRight,
+                                text: AppConstants.transactionTypeWithdraw,
+                                color: _selectedFilterType ==
+                                            AppConstants.transactionTypeWithdraw ||
+                                        _selectedFilterType == null
+                                    ? const Color(0xFF1E293B)
+                                    : const Color(0xFF6B7280),
+                                onTap: () {
+                                  setState(() {
+                                    _selectedFilterType = _selectedFilterType ==
+                                            AppConstants.transactionTypeWithdraw
+                                        ? null
+                                        : AppConstants.transactionTypeWithdraw;
+                                  });
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: containerWidth,
+                              child: FilterContainer(
+                                icon: FeatherIcons.creditCard,
+                                text: 'Credit',
+                                color: _selectedFilterType ==
+                                            AppConstants.transactionTypeCreditExpense ||
+                                        _selectedFilterType == null
+                                    ? AppColors.purple
+                                    : const Color(0xFF6B7280),
+                                onTap: () {
+                                  setState(() {
+                                    _selectedFilterType = _selectedFilterType ==
+                                            AppConstants.transactionTypeCreditExpense
+                                        ? null
+                                        : AppConstants.transactionTypeCreditExpense;
+                                  });
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: containerWidth,
+                              child: FilterContainer(
+                                icon: FeatherIcons.repeat,
+                                text: AppConstants.transactionTypeTransfer,
+                                color: _selectedFilterType ==
+                                            AppConstants.transactionTypeTransfer ||
+                                        _selectedFilterType == null
+                                    ? const Color(0xFF0284C7)
+                                    : const Color(0xFF6B7280),
+                                onTap: () {
+                                  setState(() {
+                                    _selectedFilterType = _selectedFilterType ==
+                                            AppConstants.transactionTypeTransfer
+                                        ? null
+                                        : AppConstants.transactionTypeTransfer;
+                                  });
+                                },
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          SizedBox(
-                            width: containerWidth,
-                            child: FilterContainer(
-                              icon: FeatherIcons.arrowDownLeft,
-                              text: AppConstants.transactionTypeDeposit,
-                              color: _selectedFilterType ==
-                                          AppConstants.transactionTypeDeposit ||
-                                      _selectedFilterType == null
-                                  ? const Color(0xFF059669)
-                                  : const Color(0xFF6B7280),
-                              onTap: () {
-                                setState(() {
-                                  _selectedFilterType = _selectedFilterType ==
-                                          AppConstants.transactionTypeDeposit
-                                      ? null
-                                      : AppConstants.transactionTypeDeposit;
-                                });
-                              },
+                          Text(
+                            _periodHeadingLabel(now),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          SizedBox(
-                            width: containerWidth,
-                            child: FilterContainer(
-                              icon: FeatherIcons.arrowUpRight,
-                              text: AppConstants.transactionTypeWithdraw,
-                              color: _selectedFilterType ==
-                                          AppConstants.transactionTypeWithdraw ||
-                                      _selectedFilterType == null
-                                  ? const Color(0xFF1E293B)
-                                  : const Color(0xFF6B7280),
-                              onTap: () {
-                                setState(() {
-                                  _selectedFilterType = _selectedFilterType ==
-                                          AppConstants.transactionTypeWithdraw
-                                      ? null
-                                      : AppConstants.transactionTypeWithdraw;
-                                });
-                              },
-                            ),
-                          ),
-                          SizedBox(
-                            width: containerWidth,
-                            child: FilterContainer(
-                              icon: FeatherIcons.creditCard,
-                              text: 'Credit',
-                              color: _selectedFilterType ==
-                                          AppConstants.transactionTypeCreditExpense ||
-                                      _selectedFilterType == null
-                                  ? AppColors.purple
-                                  : const Color(0xFF6B7280),
-                              onTap: () {
-                                setState(() {
-                                  _selectedFilterType = _selectedFilterType ==
-                                          AppConstants.transactionTypeCreditExpense
-                                      ? null
-                                      : AppConstants.transactionTypeCreditExpense;
-                                });
-                              },
-                            ),
-                          ),
-                          SizedBox(
-                            width: containerWidth,
-                            child: FilterContainer(
-                              icon: FeatherIcons.repeat,
-                              text: AppConstants.transactionTypeTransfer,
-                              color: _selectedFilterType ==
-                                          AppConstants.transactionTypeTransfer ||
-                                      _selectedFilterType == null
-                                  ? const Color(0xFF0284C7)
-                                  : const Color(0xFF6B7280),
-                              onTap: () {
-                                setState(() {
-                                  _selectedFilterType = _selectedFilterType ==
-                                          AppConstants.transactionTypeTransfer
-                                      ? null
-                                      : AppConstants.transactionTypeTransfer;
-                                });
-                              },
-                            ),
+                          Text(
+                            '${filteredExpenses.length} txn${filteredExpenses.length == 1 ? '' : 's'}',
+                            style: theme.textTheme.bodySmall,
                           ),
                         ],
-                      );
-                    },
-                  ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _periodHeadingLabel(now),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          '${filteredExpenses.length} txn${filteredExpenses.length == 1 ? '' : 's'}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1058,18 +1062,18 @@ class HomePageState extends State<HomePage> {
                     )
                   : appData.userBanks.isEmpty
                       ? Align(
-                          alignment: const Alignment(0, -0.35),
+                          alignment: Alignment.topCenter,
                           child: SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(24, 16, 24, 120),
+                            padding: const EdgeInsets.fromLTRB(24, 14, 24, 120),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const Icon(
                                   FeatherIcons.briefcase,
-                                  size: 48,
+                                  size: 40,
                                   color: AppColors.secondaryGreen,
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 10),
                                 Text(
                                   'Add a bank account to start tracking',
                                   style: theme.textTheme.titleLarge,
