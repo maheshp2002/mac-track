@@ -94,7 +94,8 @@ class ManageSalaryDialogState extends State<ManageSalaryDialog> {
       showCloseButton: true,
       cancelText: 'Close',
       primaryActionText: '+ Add Salary',
-      onPrimaryAction: () => _openSalaryEditor(),
+      onPrimaryAction:
+          appData.userBanks.isEmpty ? null : () => _openSalaryEditor(),
       body: SizedBox(
         width: double.maxFinite,
         height: 380,

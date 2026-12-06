@@ -14,6 +14,7 @@ import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/components/toast.dart';
 import 'package:mac_track/ui/dialogues/add_bank.dart';
 import 'package:mac_track/ui/dialogues/credit_card_dialogs.dart';
+import 'package:mac_track/ui/dialogues/edit_emi_dialog.dart';
 import 'package:mac_track/ui/theme.dart';
 import 'package:mac_track/ui/widgets/common_dialog.dart';
 import 'package:mac_track/ui/widgets/credit_card_wallet_view.dart';
@@ -181,10 +182,12 @@ class _AccountsPageState extends State<AccountsPage> {
                       builder: (_) => AddCreditCardDialog(existing: card),
                     ),
                     onDeleteCard: (card) => _confirmDeleteCard(appData, card),
-                    onAddCard: () => showDialog(
-                      context: context,
-                      builder: (_) => const AddCreditCardDialog(),
-                    ),
+                    onAddCard: appData.userBanks.isNotEmpty
+                        ? () => showDialog(
+                              context: context,
+                              builder: (_) => const AddCreditCardDialog(),
+                            )
+                        : null,
                     onOpenEmisTab: () => setState(() => _sectionIndex = 2),
                   )
                 else
@@ -471,13 +474,17 @@ class _AccountsPageState extends State<AccountsPage> {
                 ],
               ),
               ElevatedButton.icon(
-                onPressed: () => showDialog(
-                  context: context,
-                  builder: (_) => const CreateEmiPlanDialog(),
-                ),
+                onPressed: appData.userBanks.isEmpty
+                    ? null
+                    : () => showDialog(
+                          context: context,
+                          builder: (_) => const CreateEmiPlanDialog(),
+                        ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.white,
                   foregroundColor: const Color(0xFF065F46),
+                  disabledBackgroundColor: Colors.white.withValues(alpha: 0.28),
+                  disabledForegroundColor: Colors.white70,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -608,17 +615,27 @@ class _AccountsPageState extends State<AccountsPage> {
                     children: [
                       if (!emi.isCompleted)
                         OutlinedButton(
-                          onPressed: () async {
-                            try {
-                              await appData.postEmiInstallmentNow(emi);
-                              showToast('EMI installment recorded');
-                            } catch (_) {
-                              showToast('Failed to record EMI', isSuccess: false);
-                            }
-                          },
+                          onPressed: _isMutating
+                              ? null
+                              : () => _confirmPostNextEmi(
+                                    appData,
+                                    emi,
+                                    inr,
+                                    sourceLabel,
+                                  ),
                           child: const Text('Post Next EMI'),
                         ),
                       const Spacer(),
+                      IconButton(
+                        tooltip: 'Edit EMI',
+                        icon: const Icon(FeatherIcons.edit2, size: 19),
+                        onPressed: _isMutating
+                            ? null
+                            : () => showDialog(
+                                  context: context,
+                                  builder: (_) => EditEmiDialog(emi: emi),
+                                ),
+                      ),
                       if (!emi.isCompleted)
                         IconButton(
                           tooltip: emi.isActive ? 'Pause EMI' : 'Resume EMI',
@@ -627,14 +644,9 @@ class _AccountsPageState extends State<AccountsPage> {
                                 ? FeatherIcons.pauseCircle
                                 : FeatherIcons.playCircle,
                           ),
-                          onPressed: () {
-                            if (emi.isActive) {
-                              _confirmPauseEmi(appData, emi);
-                            } else {
-                              appData.toggleEmiActive(emi, true);
-                              showToast('${emi.title} resumed');
-                            }
-                          },
+                          onPressed: _isMutating
+                              ? null
+                              : () => _confirmToggleEmi(appData, emi),
                         ),
                       IconButton(
                         tooltip: 'Delete EMI',
@@ -642,7 +654,9 @@ class _AccountsPageState extends State<AccountsPage> {
                           FeatherIcons.trash2,
                           color: AppColors.danger,
                         ),
-                        onPressed: () => _confirmDeleteEmi(appData, emi),
+                        onPressed: _isMutating
+                            ? null
+                            : () => _confirmDeleteEmi(appData, emi),
                       ),
                     ],
                   ),
@@ -654,25 +668,71 @@ class _AccountsPageState extends State<AccountsPage> {
     ];
   }
 
-  Future<void> _confirmPauseEmi(
+  Future<void> _confirmPostNextEmi(
     AppDataProvider appData,
     EmiPlan emi,
+    NumberFormat inr,
+    String sourceLabel,
   ) async {
-    showDialog(
+    final nextNumber = emi.paidInstallments + 1;
+    await showDialog<void>(
       context: context,
       builder: (ctx) => CommonDialog(
-        title: 'Pause EMI Plan',
-        isDestructive: true,
-        primaryActionText: 'Pause',
+        title: 'Post EMI Installment',
+        primaryActionText: 'Post EMI',
         cancelText: 'Cancel',
         body: Text(
-          'Pause "${emi.title}"? Monthly installments will stop auto-posting until you resume it.',
+          'Post installment #$nextNumber of ${emi.tenureMonths} (${inr.format(emi.monthlyAmount)}) for "${emi.title}" under $sourceLabel?',
           style: Theme.of(context).textTheme.bodyLarge,
         ),
         onPrimaryAction: () async {
           Navigator.of(ctx).pop();
-          await appData.toggleEmiActive(emi, false);
-          showToast('${emi.title} paused');
+          setState(() => _isMutating = true);
+          try {
+            await appData.postEmiInstallmentNow(emi);
+            showToast('EMI installment recorded');
+          } catch (_) {
+            showToast('Failed to record EMI', isSuccess: false);
+          } finally {
+            if (mounted) setState(() => _isMutating = false);
+          }
+        },
+      ),
+    );
+  }
+
+  Future<void> _confirmToggleEmi(
+    AppDataProvider appData,
+    EmiPlan emi,
+  ) async {
+    final willPause = emi.isActive;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => CommonDialog(
+        title: willPause ? 'Pause EMI Plan' : 'Resume EMI Plan',
+        isDestructive: willPause,
+        primaryActionText: willPause ? 'Pause' : 'Resume',
+        cancelText: 'Cancel',
+        body: Text(
+          willPause
+              ? 'Pause "${emi.title}"? Monthly installments will stop auto-posting until you resume it.'
+              : 'Resume "${emi.title}"? Monthly installments will resume auto-posting on schedule.',
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+        onPrimaryAction: () async {
+          Navigator.of(ctx).pop();
+          setState(() => _isMutating = true);
+          try {
+            await appData.toggleEmiActive(emi, !willPause);
+            showToast('${emi.title} ${willPause ? 'paused' : 'resumed'}');
+          } catch (_) {
+            showToast(
+              'Failed to ${willPause ? 'pause' : 'resume'} EMI',
+              isSuccess: false,
+            );
+          } finally {
+            if (mounted) setState(() => _isMutating = false);
+          }
         },
       ),
     );

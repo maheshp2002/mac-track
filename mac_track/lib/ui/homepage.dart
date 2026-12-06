@@ -1,6 +1,7 @@
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:mac_track/config/constants.dart';
 import 'package:mac_track/models/expense_item.dart';
@@ -531,28 +532,38 @@ class HomePageState extends State<HomePage> {
               ),
             ),
           ),
-          if (selectedBank != null)
-            IconButton(
-              icon: const Icon(
-                FeatherIcons.pocket,
-                color: Colors.white,
-                size: 20,
+          IconButton(
+            icon: SvgPicture.asset(
+              'assets/icons/wallet.svg',
+              width: 20,
+              height: 20,
+              colorFilter: ColorFilter.mode(
+                selectedBank != null
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.35),
+                BlendMode.srcIn,
               ),
-              tooltip: 'Manage Salary',
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
-              ),
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (_) => ManageSalaryDialog(
-                    email: appData.userEmail,
-                    isTransactionMode: _currentToggleIndex == 0,
-                    selectedBankId: selectedBank.bankId,
-                  ),
-                );
-              },
             ),
+            tooltip: selectedBank != null ? 'Manage Salary' : 'Add a bank first',
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white.withValues(
+                alpha: selectedBank != null ? 0.12 : 0.06,
+              ),
+              disabledBackgroundColor: Colors.white.withValues(alpha: 0.06),
+            ),
+            onPressed: selectedBank != null
+                ? () {
+                    showDialog(
+                      context: context,
+                      builder: (_) => ManageSalaryDialog(
+                        email: appData.userEmail,
+                        isTransactionMode: _currentToggleIndex == 0,
+                        selectedBankId: selectedBank.bankId,
+                      ),
+                    );
+                  }
+                : null,
+          ),
         ],
       );
     }
@@ -1046,9 +1057,10 @@ class HomePageState extends State<HomePage> {
                       ),
                     )
                   : appData.userBanks.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
+                      ? Align(
+                          alignment: const Alignment(0, -0.35),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(24, 16, 24, 120),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [

@@ -101,9 +101,12 @@ class _AddCreditCardDialogState extends State<AddCreditCardDialog> {
 
   Future<void> _save() async {
     if (_isSaving) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-
     final appData = context.read<AppDataProvider>();
+    if (appData.userBanks.isEmpty) {
+      showToast('Please add a bank account first', isSuccess: false);
+      return;
+    }
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     final bankOrOther = _selectedBankOrOther ?? AppConstants.otherCategory;
     final issuerName = bankOrOther == AppConstants.otherCategory
         ? _customIssuerController.text.trim()
@@ -190,7 +193,8 @@ class _AddCreditCardDialogState extends State<AddCreditCardDialog> {
       primaryActionText: _isSaving
           ? 'Saving...'
           : (widget.existing == null ? 'Save Card' : 'Update'),
-      onPrimaryAction: _isSaving ? null : _save,
+      onPrimaryAction:
+          (_isSaving || appData.userBanks.isEmpty) ? null : _save,
       body: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -751,7 +755,8 @@ class _CreateEmiPlanDialogState extends State<CreateEmiPlanDialog> {
       title: 'Create EMI Plan',
       cancelText: 'Cancel',
       primaryActionText: _isSaving ? 'Saving...' : 'Create EMI',
-      onPrimaryAction: _isSaving ? null : _save,
+      onPrimaryAction:
+          (_isSaving || appData.userBanks.isEmpty) ? null : _save,
       body: SingleChildScrollView(
         child: Form(
           key: _formKey,

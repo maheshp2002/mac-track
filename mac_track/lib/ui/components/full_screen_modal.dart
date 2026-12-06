@@ -1726,6 +1726,10 @@ Future<String> openFullScreenModal(
   String? expenseId,
   Map<String, dynamic>? expense,
 ) async {
+  if (expenseId == null && context.read<AppDataProvider>().userBanks.isEmpty) {
+    showToast('Please add a bank account first', isSuccess: false);
+    return '';
+  }
   final result = await Navigator.of(context).push(
     PageRouteBuilder(
       pageBuilder: (context, animation, secondaryAnimation) {

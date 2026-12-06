@@ -38,7 +38,7 @@ class CreditCardWalletView extends StatefulWidget {
   final ValueChanged<CreditCardItem> onPayCard;
   final ValueChanged<CreditCardItem> onEditCard;
   final ValueChanged<CreditCardItem> onDeleteCard;
-  final VoidCallback onAddCard;
+  final VoidCallback? onAddCard;
   final VoidCallback onOpenEmisTab;
 
   const CreditCardWalletView({
@@ -347,7 +347,12 @@ class _CreditCardWalletViewState extends State<CreditCardWalletView>
             onPressed: widget.onAddCard,
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+              disabledForegroundColor: Colors.white38,
+              side: BorderSide(
+                color: Colors.white.withValues(
+                  alpha: widget.onAddCard != null ? 0.25 : 0.12,
+                ),
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),

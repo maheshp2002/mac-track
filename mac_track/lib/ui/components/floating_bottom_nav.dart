@@ -6,13 +6,15 @@ import 'package:mac_track/ui/widgets/nav_clipper.dart';
 class FloatingBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
+  final bool addEnabled;
 
   const FloatingBottomNav({
     super.key,
     required this.currentIndex,
     required this.onTap,
     required this.onAdd,
+    this.addEnabled = true,
   });
 
   @override
@@ -138,6 +140,7 @@ class FloatingBottomNav extends StatelessWidget {
                 bottom: barHeight - fabRadius - 2,
                 child: _CircularAddFab(
                   size: fabSize,
+                  enabled: addEnabled && onAdd != null,
                   onTap: onAdd,
                 ),
               ),
@@ -224,10 +227,12 @@ class _NavTabItem extends StatelessWidget {
 
 class _CircularAddFab extends StatefulWidget {
   final double size;
-  final VoidCallback onTap;
+  final bool enabled;
+  final VoidCallback? onTap;
 
   const _CircularAddFab({
     required this.size,
+    required this.enabled,
     required this.onTap,
   });
 
@@ -240,37 +245,47 @@ class _CircularAddFabState extends State<_CircularAddFab> {
 
   @override
   Widget build(BuildContext context) {
+    final isEnabled = widget.enabled && widget.onTap != null;
     return AnimatedScale(
-      scale: _pressed ? 0.90 : 1.0,
+      scale: (isEnabled && _pressed) ? 0.90 : 1.0,
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       child: GestureDetector(
-        onTap: widget.onTap,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
+        onTap: isEnabled ? widget.onTap : null,
+        onTapDown: isEnabled ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: isEnabled ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: isEnabled ? () => setState(() => _pressed = false) : null,
         child: Container(
           width: widget.size,
           height: widget.size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              colors: [AppColors.primaryGreen, AppColors.secondaryGreen],
+            gradient: LinearGradient(
+              colors: isEnabled
+                  ? const [AppColors.primaryGreen, AppColors.secondaryGreen]
+                  : [
+                      Colors.grey.shade500.withValues(alpha: 0.45),
+                      Colors.grey.shade600.withValues(alpha: 0.45),
+                    ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primaryGreen.withValues(alpha: 0.42),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            boxShadow: isEnabled
+                ? [
+                    BoxShadow(
+                      color: AppColors.primaryGreen.withValues(alpha: 0.42),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : null,
           ),
           alignment: Alignment.center,
-          child: const Icon(
+          child: Icon(
             FeatherIcons.plus,
-            color: Colors.white,
+            color: isEnabled
+                ? Colors.white
+                : Colors.white.withValues(alpha: 0.55),
             size: 28,
           ),
         ),

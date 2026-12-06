@@ -1135,6 +1135,16 @@ class AppDataProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Future<void> updateEmiPlan(EmiPlan plan) async {
+    if (_userEmail.isEmpty) throw StateError('User not signed in.');
+    await _firebaseService.updatedExpenseData(
+      _userEmail,
+      plan.id,
+      plan.copyWith(updatedAt: DateTime.now()).toMap(),
+      FirebaseConstants.emiPlansCollection,
+    );
+  }
+
   Future<void> deleteEmiPlan(String emiId) async {
     if (_userEmail.isEmpty) throw StateError('User not signed in.');
     await _firebaseService.deleteExpenseData(

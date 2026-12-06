@@ -1,3 +1,4 @@
+import 'package:bot_toast/bot_toast.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:mac_track/models/expense_item.dart';
 import 'package:mac_track/models/reminder_item.dart';
 import 'package:mac_track/services/account_backup_service.dart';
 import 'package:mac_track/services/app_data_provider.dart';
+import 'package:mac_track/ui/accounts_page.dart';
 import 'package:mac_track/ui/components/app_icons.dart';
 import 'package:mac_track/ui/components/common_app_bar.dart';
 import 'package:mac_track/ui/components/floating_bottom_nav.dart';
@@ -17,6 +19,8 @@ import 'package:mac_track/ui/components/full_screen_modal.dart';
 import 'package:mac_track/ui/components/set_reminder.dart';
 import 'package:mac_track/ui/components/theme_manager.dart';
 import 'package:mac_track/ui/delete_account_page.dart';
+import 'package:mac_track/ui/dialogues/edit_emi_dialog.dart';
+import 'package:mac_track/ui/homepage.dart';
 import 'package:mac_track/ui/dialogues/expense_details_dialog.dart';
 import 'package:mac_track/ui/dialogues/manage_salary_dialog.dart';
 import 'package:mac_track/models/salary_schedule.dart';
@@ -1205,6 +1209,199 @@ void main() {
     await tester.pumpAndSettle();
     expect(darkDeco?.color, AppColors.backgroundDark);
   });
+
+  testWidgets('AccountsPage EMIs confirm Post/Pause/Resume and Edit EMI saves changes',
+      (WidgetTester tester) async {
+    final activeEmi = EmiPlan(
+      id: 'emi_1',
+      title: 'Phone EMI',
+      totalAmount: 60000,
+      monthlyAmount: 5000,
+      tenureMonths: 12,
+      paidInstallments: 2,
+      dayOfMonth: 10,
+      startDate: DateTime(2026, 10, 10),
+      categoryId: 'bills',
+      categoryName: 'Bills',
+      bankId: 'hdfc',
+      isActive: true,
+      createdAt: DateTime(2026, 10, 1),
+      updatedAt: DateTime(2026, 10, 1),
+    );
+    final pausedEmi = activeEmi.copyWith(
+      id: 'emi_2',
+      title: 'Laptop EMI',
+      isActive: false,
+    );
+    final appData = _FakeAppDataProvider(
+      expenses: const [],
+      userBanks: const [
+        UserBankItem(
+          documentId: 'b1',
+          bankId: 'hdfc',
+          name: 'HDFC Bank',
+          image: '',
+          isPrimary: true,
+        ),
+      ],
+      emiPlans: [activeEmi, pausedEmi],
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeManager>(create: (_) => ThemeManager()),
+          ChangeNotifierProvider<AppDataProvider>.value(value: appData),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: BotToastInit(),
+          home: const AccountsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Switch to EMIs tab
+    await tester.tap(find.text('EMIs'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Phone EMI'), findsOneWidget);
+
+    // 1. Post Next EMI requires confirmation dialog
+    await tester.tap(find.text('Post Next EMI').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Post EMI Installment'), findsOneWidget);
+    expect(appData.postedEmis, isEmpty);
+    await tester.tap(find.text('Post EMI'));
+    await tester.pumpAndSettle();
+    expect(appData.postedEmis, ['emi_1']);
+
+    // 2. Pause EMI requires confirmation dialog
+    await tester.tap(find.byIcon(FeatherIcons.pauseCircle).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Pause EMI Plan'), findsOneWidget);
+    await tester.tap(find.text('Pause'));
+    await tester.pumpAndSettle();
+    expect(appData.toggledEmis, [('emi_1', false)]);
+
+    // 3. Resume EMI requires confirmation dialog
+    await tester.tap(find.byIcon(FeatherIcons.playCircle).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Resume EMI Plan'), findsOneWidget);
+    await tester.tap(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(appData.toggledEmis.last, ('emi_2', true));
+
+    // 4. Edit EMI opens EditEmiDialog and saves updated plan
+    await tester.tap(find.byIcon(FeatherIcons.edit2).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(EditEmiDialog), findsOneWidget);
+    expect(find.text('Edit EMI Plan'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'EMI Plan Title'),
+      'iPhone 17 EMI',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(appData.updatedEmis, hasLength(1));
+    expect(appData.updatedEmis.first.title, 'iPhone 17 EMI');
+  });
+
+  testWidgets('Bank-dependent actions are disabled when userBanks is empty',
+      (WidgetTester tester) async {
+    final appData = _FakeAppDataProvider(expenses: const []);
+    bool fabTapped = false;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeManager>(create: (_) => ThemeManager()),
+          ChangeNotifierProvider<AppDataProvider>.value(value: appData),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: const AccountsPage(),
+            bottomNavigationBar: FloatingBottomNav(
+              currentIndex: 3,
+              addEnabled: false,
+              onTap: (_) {},
+              onAdd: () => fabTapped = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Disabled + FAB ignores taps
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FloatingBottomNav),
+        matching: find.byIcon(FeatherIcons.plus),
+      ),
+    );
+    await tester.pump();
+    expect(fabTapped, isFalse);
+
+    // Credit Cards tab -> Add Card is disabled
+    await tester.tap(find.text('Credit Cards'));
+    await tester.pumpAndSettle();
+    final addCardBtn = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Add Card'),
+    );
+    expect(addCardBtn.onPressed, isNull);
+
+    // EMIs tab -> New EMI is disabled
+    await tester.tap(find.text('EMIs'));
+    await tester.pumpAndSettle();
+    final newEmiBtn = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'New EMI'),
+    );
+    expect(newEmiBtn.onPressed, isNull);
+  });
+
+  testWidgets('HomePage lifts Add Bank button above FAB and disables Manage Salary when no banks',
+      (WidgetTester tester) async {
+    final appData = _FakeAppDataProvider(expenses: const []);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeManager>(create: (_) => ThemeManager()),
+          ChangeNotifierProvider<AppDataProvider>.value(value: appData),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            extendBody: true,
+            body: const HomePage(),
+            bottomNavigationBar: FloatingBottomNav(
+              currentIndex: 0,
+              addEnabled: false,
+              onTap: (_) {},
+              onAdd: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Manage Salary button is disabled
+    final salaryBtn = tester.widget<IconButton>(
+      find.byTooltip('Add a bank first'),
+    );
+    expect(salaryBtn.onPressed, isNull);
+
+    // Add Bank Account button sits cleanly above the FloatingBottomNav top edge
+    final addBankRect = tester.getRect(find.text('Add Bank Account'));
+    final navRect = tester.getRect(find.byType(FloatingBottomNav));
+    expect(addBankRect.bottom, lessThan(navRect.top));
+  });
 }
 
 class _FakeAppDataProvider extends ChangeNotifier implements AppDataProvider {
@@ -1224,7 +1421,11 @@ class _FakeAppDataProvider extends ChangeNotifier implements AppDataProvider {
   final List<CreditCardItem> creditCards = const [];
 
   @override
-  final List<EmiPlan> emiPlans = const [];
+  final List<EmiPlan> emiPlans;
+
+  final List<String> postedEmis = [];
+  final List<(String, bool)> toggledEmis = [];
+  final List<EmiPlan> updatedEmis = [];
 
   @override
   final String userEmail = 'user@example.com';
@@ -1232,12 +1433,37 @@ class _FakeAppDataProvider extends ChangeNotifier implements AppDataProvider {
   @override
   final String? selectedBankId = null;
 
+  @override
+  bool get isLoadingExpenses => false;
+
+  @override
+  double get totalCreditOutstanding => 0.0;
+
+  @override
+  UserBankItem? get selectedBank => null;
+
   _FakeAppDataProvider({
     required this.expenses,
     this.userBanks = const [],
     this.reminders = const [],
     this.salaries = const [],
+    this.emiPlans = const [],
   });
+
+  @override
+  Future<void> postEmiInstallmentNow(EmiPlan plan) async {
+    postedEmis.add(plan.id);
+  }
+
+  @override
+  Future<void> toggleEmiActive(EmiPlan plan, bool active) async {
+    toggledEmis.add((plan.id, active));
+  }
+
+  @override
+  Future<void> updateEmiPlan(EmiPlan plan) async {
+    updatedEmis.add(plan);
+  }
 
   @override
   int get activeRemindersCount => reminders.where((r) => r.isActive).length;
